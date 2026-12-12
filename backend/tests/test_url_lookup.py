@@ -326,9 +326,7 @@ async def test_fetch_image_reads_bytes_and_sends_image_accept(monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["accept"] = request.headers.get("Accept")
-        return httpx.Response(
-            200, content=_tiny_png(), headers={"Content-Type": "image/png"}
-        )
+        return httpx.Response(200, content=_tiny_png(), headers={"Content-Type": "image/png"})
 
     data, content_type = await service.fetch_image(
         "https://cdn.example.com/box.png", transport=_mock(handler)
@@ -362,13 +360,9 @@ async def test_fetch_image_retries_dead_https_over_plain_http(monkeypatch):
         calls.append(str(request.url))
         if request.url.scheme == "https":
             raise httpx.ConnectError("no TLS on this host")
-        return httpx.Response(
-            200, content=_tiny_png(), headers={"Content-Type": "image/png"}
-        )
+        return httpx.Response(200, content=_tiny_png(), headers={"Content-Type": "image/png"})
 
-    data, _ = await service.fetch_image(
-        "https://cdn.example.com/box.png", transport=_mock(handler)
-    )
+    data, _ = await service.fetch_image("https://cdn.example.com/box.png", transport=_mock(handler))
     assert data == _tiny_png()
     # The stored scheme was upgraded to https (mixed-content rule) but the
     # CDN only speaks http: exactly one retry, then success.
