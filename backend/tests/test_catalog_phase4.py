@@ -112,12 +112,19 @@ async def test_contributor_correction_keeps_entry_unverified(api, admin):
     response = await api.patch(
         f"/api/v1/catalog/puzzles/{puzzle['id']}",
         headers=bearer(contributor["tokens"]),
-        json={"artist": "Kim Wiggins", "dimensions": "68 x 48 cm"},
+        json={
+            "artist": "Kim Wiggins",
+            "dimensions": "68 x 48 cm",
+            # Stored image URLs render on the HTTPS SPA: a plain-http source
+            # would be mixed content in every browser, so it is upgraded.
+            "image_url": "http://img.example.com/box.jpg",
+        },
     )
     assert response.status_code == 200, response.text
     corrected = response.json()
     assert corrected["artist"] == "Kim Wiggins"
     assert corrected["dimensions"] == "68 x 48 cm"
+    assert corrected["image_url"] == "https://img.example.com/box.jpg"
     assert corrected["verified"] is False
     assert corrected["verified_at"] is None
 

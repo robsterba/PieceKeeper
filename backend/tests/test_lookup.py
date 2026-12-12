@@ -313,7 +313,7 @@ async def test_http_provider_end_to_end_creates_a_hint(app, monkeypatch):
                 "piece_count": 500,
                 "artist": None,
                 "dimensions": None,
-                "image_url": None,
+                "image_url": "http://img.example.com/karussell.jpg",
                 "confidence": 0.7,
                 "source": "uhtt",
             },
@@ -332,6 +332,9 @@ async def test_http_provider_end_to_end_creates_a_hint(app, monkeypatch):
         assert puzzle.brand == "Schmidt Spiele"
         assert puzzle.piece_count == 500
         assert puzzle.verified is False
+        # The SPA is served over HTTPS: plain-http image URLs would be mixed
+        # content, so stored URLs are scheme-upgraded.
+        assert puzzle.image_url == "https://img.example.com/karussell.jpg"
     row = None
     async with get_session_factory()() as session:
         row = await session.get(BarcodeLookup, barcode)

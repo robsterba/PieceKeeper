@@ -34,6 +34,19 @@ def _normalize_text(value: str) -> str:
     return " ".join(value.split()).strip()
 
 
+def normalize_image_url(url: str | None) -> str | None:
+    """Stored image URLs render on the SPA, which is HTTPS in production:
+    browsers refuse plain-http images as mixed content, so the scheme is
+    upgraded (store CDNs serve TLS). Relative and https URLs pass through.
+    """
+    if not url:
+        return None
+    cleaned = url.strip()
+    if cleaned.startswith("http://"):
+        cleaned = "https://" + cleaned[len("http://") :]
+    return cleaned or None
+
+
 async def find_or_create_puzzle(
     session: AsyncSession,
     *,
@@ -79,7 +92,7 @@ async def find_or_create_puzzle(
         piece_count=piece_count,
         artist=artist,
         dimensions=dimensions.strip() if dimensions else None,
-        image_url=image_url.strip() if image_url else None,
+        image_url=normalize_image_url(image_url),
         source=source,
         verified=False,
         workspace_id=contributing_workspace_id,
@@ -283,7 +296,7 @@ async def correct_puzzle(
     if "dimensions" in fields:
         puzzle.dimensions = str(fields["dimensions"]).strip() if fields["dimensions"] else None
     if "image_url" in fields:
-        puzzle.image_url = str(fields["image_url"]).strip() if fields["image_url"] else None
+        puzzle.image_url = normalize_image_url(str(fields["image_url"]))
 
     if puzzle.verified or await _is_contributor(session, puzzle, user_id):
         # Verified here means a superuser management edit: commit the fix
