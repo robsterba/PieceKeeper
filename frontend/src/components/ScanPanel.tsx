@@ -51,6 +51,9 @@ export function ScanPanel() {
   const scannerRef = useRef<BarcodeScanner | null>(null);
   const [state, setState] = useState<ScanState>("starting");
   const [manual, setManual] = useState("");
+  // The barcode the current lookup was for, camera-detected or typed: the
+  // manual-add links carry it so the create form is prefilled either way.
+  const [scanned, setScanned] = useState("");
   const [result, setResult] = useState<LookupOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -86,6 +89,7 @@ export function ScanPanel() {
   const onBarcode = useCallback(
     async (barcode: string) => {
       stopCamera();
+      setScanned(barcode);
       setState("lookup");
       setError(null);
       setNotice(null);
@@ -241,7 +245,7 @@ export function ScanPanel() {
     setState("starting");
   }
 
-  const barcode = result?.puzzle?.barcode ?? (result ? manual.trim() : null);
+  const barcode = result?.puzzle?.barcode ?? (result ? scanned : null);
 
   return (
     <div className="card form-stack scan-card">

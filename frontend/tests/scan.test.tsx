@@ -41,6 +41,7 @@ vi.mock("../src/scanner/barcode", async (importOriginal) => {
 
 import { lookupBarcode } from "../src/api/catalog";
 import { addItem } from "../src/api/collection";
+import { openBarcodeScanner } from "../src/scanner/barcode";
 
 const foundLookup: LookupOut = {
   status: "found",
@@ -122,6 +123,25 @@ describe("ScanPanel", () => {
       "href",
       "/items/new?barcode=4111234567899",
     );
+  });
+
+  it("keeps a camera-detected barcode in the manual-add link without typing", async () => {
+    // The camera fires the detection callback on its own; nothing is ever
+    // typed, so the prefill cannot lean on the manual input's state.
+    vi.mocked(lookupBarcode).mockResolvedValue(notFoundLookup);
+    vi.mocked(openBarcodeScanner).mockResolvedValueOnce({
+      start: async (onBarcode: (barcode: string) => void) => {
+        onBarcode("4222233344455");
+      },
+      stop: vi.fn(),
+    });
+    renderScan();
+
+    const manual = await screen.findByRole("link", {
+      name: /Add manually with this barcode/,
+    });
+    expect(manual).toHaveAttribute("href", "/items/new?barcode=4222233344455");
+    expect(vi.mocked(lookupBarcode)).toHaveBeenCalledWith("4222233344455");
   });
 
   it("offers a rescan after a miss", async () => {
