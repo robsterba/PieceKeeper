@@ -93,3 +93,13 @@ export async function uploadPuzzleImage(puzzleId: string, file: File): Promise<P
   }
   return (await response.json()) as PuzzleOut;
 }
+
+/** v0.10.2: rehost an entry's external image URL into local storage.
+ * PuzzleImage calls this lazily on first view — tracking protection
+ * (Firefox ETP, uBlock, Safari ITP) blocks third-party image CDNs, and the
+ * local media route renders for everyone, share links included. */
+export async function mirrorPuzzleImage(puzzleId: string): Promise<PuzzleOut> {
+  return apiJson<PuzzleOut>(`/api/v1/catalog/puzzles/${puzzleId}/mirror-image`, {
+    method: "POST",
+  });
+}

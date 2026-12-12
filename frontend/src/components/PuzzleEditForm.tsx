@@ -119,7 +119,10 @@ export function PuzzleEditForm({
           onChange={(e) => void onPickImage(e)}
         />
         <div className="image-edit-preview">
-          <PuzzleImage puzzle={{ ...puzzle, image_url: imageUrl.trim() || null }} />
+          <PuzzleImage
+            puzzle={{ ...puzzle, image_url: imageUrl.trim() || null }}
+            lazyMirror={false}
+          />
         </div>
       </div>
       {error ? <p className="form-error" role="alert">{error}</p> : null}

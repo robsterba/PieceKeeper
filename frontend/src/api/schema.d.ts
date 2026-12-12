@@ -294,6 +294,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/puzzles/{puzzle_id}/mirror-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mirror the entry's external image URL into local storage
+         * @description v0.10.2: entries added by URL keep the store's CDN image URL, which
+         *     tracking protection (Firefox ETP, uBlock, Safari ITP) blocks for many
+         *     users. Mirroring rehosts the bytes same-origin; any authenticated user
+         *     may trigger it — infrastructure, not a metadata change (the service
+         *     docstring records why the correction rights model does not apply).
+         */
+        post: operations["mirror_puzzle_image_api_v1_catalog_puzzles__puzzle_id__mirror_image_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collection/export": {
         parameters: {
             query?: never;
@@ -2639,6 +2663,37 @@ export interface operations {
                 "application/json": components["schemas"]["MergeIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PuzzleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mirror_puzzle_image_api_v1_catalog_puzzles__puzzle_id__mirror_image_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                puzzle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

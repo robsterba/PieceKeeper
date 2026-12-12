@@ -477,6 +477,14 @@ class ImageInvalid(Exception):
     """The upload is not a decodable image."""
 
 
+class NothingToMirror(Exception):
+    """The entry has no external image URL to mirror."""
+
+
+class ImageUnavailable(Exception):
+    """The external image could not be fetched for mirroring."""
+
+
 def catalog_image_key(puzzle_id: uuid.UUID) -> str:
     """Stable storage key: re-uploads overwrite instead of accumulating."""
     return f"catalog/{puzzle_id}/box.jpg"
@@ -502,23 +510,28 @@ async def set_puzzle_image(
     contributing workspace may set their own unverified entry's image.
     Anyone else is refused: an image is not identity data, so uploading one
     never verifies an entry.
-
-    Normalization matches the completion-photo ingest: EXIF stripped
-    (orientation baked in first), RGB JPEG, capped at 2048px long edge.
     """
-    from io import BytesIO
-
-    from PIL import Image, ImageOps, UnidentifiedImageError
-
-    from app.core.config import get_settings
-    from app.core.storage import get_storage
-
     if puzzle.verified and not as_superuser:
         raise CatalogStateError("Puzzle is already verified; flag it for moderation instead")
     if not as_superuser and not await _is_contributor(session, puzzle, user_id):
         raise ContributionRightsError(
             "Only the contributing workspace or a superuser can change this entry's image"
         )
+    return await _store_box_image(session, puzzle, data)
+
+
+async def _store_box_image(session: AsyncSession, puzzle: Puzzle, data: bytes) -> Puzzle:
+    """Validate, normalize, and store image bytes as the entry's box image:
+    size cap, decode, EXIF orientation baked in and stripped, RGB JPEG,
+    2048px long edge. Shared by the upload path (rights checked by the
+    caller) and the mirror path (rehosts bytes image_url already points
+    at, so no rights check applies)."""
+    from io import BytesIO
+
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    from app.core.config import get_settings
+    from app.core.storage import get_storage
 
     if len(data) > get_settings().media_max_upload_bytes:
         raise ImageTooLarge()
@@ -550,3 +563,26 @@ async def read_puzzle_image(puzzle_id: uuid.UUID) -> bytes | None:
         return await get_storage().get(catalog_image_key(puzzle_id))
     except StorageNotFound:
         return None
+
+
+async def mirror_puzzle_image(session: AsyncSession, puzzle: Puzzle) -> Puzzle:
+    """Rehost an entry's external image URL into local storage (v0.10.2).
+
+    Tracking protection (Firefox ETP, uBlock, Safari ITP) blocks
+    third-party image CDNs, so entries created by URL ingest — which keep
+    the store's CDN URL — render blank for many users. Any authenticated
+    user may trigger the mirror: it is infrastructure, not a metadata
+    edit. The bytes come from image_url itself, so the picture never
+    changes and the correction rights model does not apply;
+    set_puzzle_image keeps its checks for real content changes.
+    """
+    from app.modules.url_ingest import service as url_ingest_service
+
+    url = (puzzle.image_url or "").strip()
+    if not url.startswith(("http://", "https://")):
+        raise NothingToMirror()
+    fetched = await url_ingest_service.fetch_image(url)
+    if fetched is None:
+        raise ImageUnavailable()
+    data, _content_type = fetched
+    return await _store_box_image(session, puzzle, data)

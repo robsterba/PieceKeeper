@@ -305,6 +305,45 @@ async def upload_puzzle_image(
     return PuzzleOut.model_validate(puzzle)
 
 
+@router.post(
+    "/puzzles/{puzzle_id}/mirror-image",
+    response_model=PuzzleOut,
+    summary="Mirror the entry's external image URL into local storage",
+)
+async def mirror_puzzle_image(
+    puzzle_id: uuid.UUID,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> PuzzleOut:
+    """v0.10.2: entries added by URL keep the store's CDN image URL, which
+    tracking protection (Firefox ETP, uBlock, Safari ITP) blocks for many
+    users. Mirroring rehosts the bytes same-origin; any authenticated user
+    may trigger it — infrastructure, not a metadata change (the service
+    docstring records why the correction rights model does not apply)."""
+    puzzle = await service.get_puzzle(session, puzzle_id)
+    if puzzle is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Puzzle not found")
+    try:
+        puzzle = await service.mirror_puzzle_image(session, puzzle)
+    except service.NothingToMirror:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail="No external image URL to mirror"
+        ) from None
+    except service.ImageUnavailable:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Image could not be fetched"
+        ) from None
+    except service.ImageTooLarge:
+        raise HTTPException(
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Image too large"
+        ) from None
+    except service.ImageInvalid:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Image is not decodable"
+        ) from None
+    return PuzzleOut.model_validate(puzzle)
+
+
 @media_router.get(
     "/media/catalog/{puzzle_id}",
     response_class=Response,

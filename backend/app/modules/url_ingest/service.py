@@ -165,6 +165,8 @@ def _pinned_request(
     target: Target,
     ip: str,
     remaining: float,
+    *,
+    accept: str = "text/html,application/xhtml+xml",
 ) -> httpx.Request:
     """GET the URL while dialing the validated IP: URL host rewritten to the
     IP (httpx dials URL hosts literally), Host header + SNI kept as the real
@@ -179,7 +181,7 @@ def _pinned_request(
         headers={
             "Host": target.netloc,
             "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml",
+            "Accept": accept,
             "Accept-Language": "en",
         },
         # build_request converts this to the mapping httpcore expects;
@@ -253,6 +255,107 @@ async def fetch_page(
             if "html" in content_type or _looks_like_html(html):
                 return FetchResult("ok", html=html, final_url=current)
             return FetchResult("not_html")
+
+
+# ---- Binary fetch (v0.10.2 image mirroring) ---------------------------------
+
+_IMAGE_ACCEPT = "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8"
+
+
+async def _fetch_image_from(
+    client: httpx.AsyncClient,
+    start: str,
+    deadline: float,
+    max_bytes: int,
+) -> tuple[bytes, str] | None:
+    """One image fetch from `start`, redirects included: same guard
+    pipeline as fetch_page (per-hop validation, IP pinning, budget).
+    Connect-level failures propagate so the caller can decide on a
+    plain-http retry. Returns the bytes + content type, or None when
+    nothing usable came back (blocked, 404, timeout, oversize, non-image)."""
+    parts = _validated_target(start)
+    current = start
+    hops = 0
+    while True:
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        ip = await _resolve_public_ip(parts.host, port)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        request = _pinned_request(client, parts, ip, remaining, accept=_IMAGE_ACCEPT)
+        try:
+            response = await client.send(request, stream=True)
+        except httpx.TimeoutException:
+            return None
+        except httpx.ConnectError:
+            raise
+        except httpx.HTTPError:
+            return None
+
+        if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
+            await response.aclose()
+            if hops >= MAX_REDIRECTS:
+                return None
+            current = urljoin(current, response.headers["location"])
+            parts = _validated_target(current)  # redirect hops re-run the guard
+            hops += 1
+            continue
+
+        body = bytearray()
+        try:
+            async for chunk in response.aiter_bytes():
+                body.extend(chunk)
+                if len(body) > max_bytes:
+                    break
+        except httpx.TimeoutException:
+            return None
+        except httpx.HTTPError:
+            return None
+        finally:
+            await response.aclose()
+
+        if response.status_code >= 400:
+            return None
+        content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
+        # Explicit non-image answers (bot-wall HTML, JSON) are misses; a
+        # missing or generic type passes — the PIL decode downstream is the
+        # real gate on what gets stored.
+        if content_type and not (
+            content_type.startswith("image/") or content_type == "application/octet-stream"
+        ):
+            return None
+        if len(body) > max_bytes:
+            return None
+        return bytes(body), content_type or "application/octet-stream"
+
+
+async def fetch_image(
+    raw_url: str, *, transport: httpx.AsyncBaseTransport | None = None
+) -> tuple[bytes, str] | None:
+    """Guarded fetch of one remote image for local mirroring (v0.10.2): the
+    bytes and content type, or None when nothing usable came back. An https
+    target that refuses the connection gets a single plain-http retry —
+    some image CDNs are http-only, and the catalog upgrades stored schemes
+    to https (mixed-content rule), so this rescues links that upgrade
+    killed. The transport seam exists for tests; production never passes it."""
+    parts = _validated_target(raw_url)
+    schemes = ["https", "http"] if parts.scheme == "https" else ["http"]
+    deadline = time.monotonic() + TOTAL_BUDGET_SECONDS
+    max_bytes = get_settings().media_max_upload_bytes
+    async with httpx.AsyncClient(
+        follow_redirects=False, trust_env=False, transport=transport
+    ) as client:
+        for scheme in schemes:
+            start = (
+                raw_url
+                if scheme == parts.scheme
+                else urllib.parse.urlunsplit((scheme, parts.netloc, parts.path, parts.query, ""))
+            )
+            try:
+                return await _fetch_image_from(client, start, deadline, max_bytes)
+            except httpx.ConnectError:
+                continue
+    return None
 
 
 # ---- Parser: pure functions over the HTML string ----------------------------

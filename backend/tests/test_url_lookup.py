@@ -307,6 +307,102 @@ async def test_fetch_deadline_expires_as_timeout(monkeypatch):
     assert result.status == "timeout"
 
 
+# ---- fetch_image through the transport seam (v0.10.2 image mirroring) -------
+
+
+def _tiny_png() -> bytes:
+    from io import BytesIO
+
+    from PIL import Image
+
+    buffer = BytesIO()
+    Image.new("RGB", (4, 3), (120, 40, 200)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+async def test_fetch_image_reads_bytes_and_sends_image_accept(monkeypatch):
+    _pin_dns(monkeypatch)
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["accept"] = request.headers.get("Accept")
+        return httpx.Response(
+            200, content=_tiny_png(), headers={"Content-Type": "image/png"}
+        )
+
+    data, content_type = await service.fetch_image(
+        "https://cdn.example.com/box.png", transport=_mock(handler)
+    )
+    assert data == _tiny_png()
+    assert content_type == "image/png"
+    assert seen["accept"].startswith("image/")  # CDNs 403 text/html Accepts
+
+
+async def test_fetch_image_rejects_non_image_answers(monkeypatch):
+    _pin_dns(monkeypatch)
+    wall = _mock(
+        lambda request: httpx.Response(
+            200, text="<html>robot check</html>", headers={"Content-Type": "text/html"}
+        )
+    )
+    assert await service.fetch_image("https://cdn.example.com/x", transport=wall) is None
+
+    gone = _mock(lambda request: httpx.Response(404, content=b"gone"))
+    assert await service.fetch_image("https://cdn.example.com/x", transport=gone) is None
+
+    json_api = _mock(lambda request: httpx.Response(200, json={"nope": True}))
+    assert await service.fetch_image("https://cdn.example.com/x", transport=json_api) is None
+
+
+async def test_fetch_image_retries_dead_https_over_plain_http(monkeypatch):
+    _pin_dns(monkeypatch)
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if request.url.scheme == "https":
+            raise httpx.ConnectError("no TLS on this host")
+        return httpx.Response(
+            200, content=_tiny_png(), headers={"Content-Type": "image/png"}
+        )
+
+    data, _ = await service.fetch_image(
+        "https://cdn.example.com/box.png", transport=_mock(handler)
+    )
+    assert data == _tiny_png()
+    # The stored scheme was upgraded to https (mixed-content rule) but the
+    # CDN only speaks http: exactly one retry, then success.
+    assert calls == ["https://cdn.example.com/box.png", "http://cdn.example.com/box.png"]
+
+
+async def test_fetch_image_no_retry_when_target_answers(monkeypatch):
+    _pin_dns(monkeypatch)
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        return httpx.Response(404, content=b"gone")
+
+    assert (
+        await service.fetch_image("https://cdn.example.com/gone.png", transport=_mock(handler))
+        is None
+    )
+    assert calls == ["https://cdn.example.com/gone.png"]
+
+
+async def test_fetch_image_caps_body_size(monkeypatch):
+    _pin_dns(monkeypatch)
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "media_max_upload_bytes", 32, raising=False)
+    big = _mock(
+        lambda request: httpx.Response(
+            200, content=b"x" * 64, headers={"Content-Type": "image/png"}
+        )
+    )
+    assert await service.fetch_image("https://cdn.example.com/big.png", transport=big) is None
+
+
 # ---- Endpoint: auth, 422s, prefill, composition with the barcode pipeline ----
 
 

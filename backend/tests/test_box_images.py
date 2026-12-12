@@ -140,3 +140,107 @@ async def test_upload_rejects_junk_and_oversize(api, owner):
 async def test_upload_missing_puzzle_is_404(api, owner):
     response = await _upload(api, owner["tokens"], uuid.uuid4(), png_bytes())
     assert response.status_code == 404
+
+
+# ---- v0.10.2: lazy mirroring of external image URLs ----
+
+
+async def _external_entry(api, tokens, image_url="https://cdn.example.com/box.jpg") -> str:
+    """A fresh catalog entry whose image_url points at a store CDN."""
+    item = await add_item(api, tokens, puzzle={**unique_puzzle(), "image_url": image_url})
+    return item["puzzle"]["id"]
+
+
+def _patch_fetch(monkeypatch, fetched):
+    """Pin the mirror's fetch to the transport seam; no real CDN is touched."""
+    from app.modules.url_ingest import service as url_ingest_service
+
+    async def fake_fetch(raw_url, **kwargs):
+        if isinstance(fetched, Exception):
+            raise fetched
+        return fetched
+
+    monkeypatch.setattr(url_ingest_service, "fetch_image", fake_fetch)
+
+
+async def _mirror(api, tokens, puzzle_id):
+    return await api.post(
+        f"/api/v1/catalog/puzzles/{puzzle_id}/mirror-image", headers=bearer(tokens)
+    )
+
+
+async def test_mirror_swaps_external_url_to_local_media(api, owner, monkeypatch):
+    puzzle_id = await _external_entry(api, owner["tokens"])
+    _patch_fetch(monkeypatch, (png_bytes(color=(10, 200, 90)), "image/png"))
+
+    response = await _mirror(api, owner["tokens"], puzzle_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["image_url"] == f"/api/v1/media/catalog/{puzzle_id}"
+
+    served = await api.get(response.json()["image_url"])
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/jpeg"
+
+    # Second mirror: nothing external left, so it is a plain 409.
+    assert (await _mirror(api, owner["tokens"], puzzle_id)).status_code == 409
+
+
+async def test_mirror_without_external_url_conflicts(api, owner, monkeypatch):
+    _patch_fetch(monkeypatch, (png_bytes(), "image/png"))  # would succeed if called
+    puzzle_id = await _own_entry(api, owner["tokens"])
+    response = await _mirror(api, owner["tokens"], puzzle_id)
+    assert response.status_code == 409
+
+
+async def test_mirror_is_infrastructure_any_user_may_trigger(api, admin, owner, monkeypatch):
+    """Verified entries are locked for corrections, but mirroring only
+    rehosts the bytes image_url already points at — any authenticated user
+    may heal a blocked image, exactly like the frontend does on view."""
+    puzzle_id = await _external_entry(api, owner["tokens"])
+    confirmed = await api.post(
+        f"/api/v1/catalog/puzzles/{puzzle_id}/confirm", headers=bearer(admin["tokens"])
+    )
+    assert confirmed.status_code == 200
+
+    viewer = await invited_user(api, admin, "mirrorviewer", PASSWORD)
+    _patch_fetch(monkeypatch, (png_bytes(), "image/png"))
+    response = await _mirror(api, viewer["tokens"], puzzle_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["image_url"] == f"/api/v1/media/catalog/{puzzle_id}"
+
+
+async def test_mirror_requires_auth(api, owner, monkeypatch):
+    puzzle_id = await _external_entry(api, owner["tokens"])
+    _patch_fetch(monkeypatch, (png_bytes(), "image/png"))
+    response = await api.post(f"/api/v1/catalog/puzzles/{puzzle_id}/mirror-image")
+    assert response.status_code == 401
+
+
+async def test_mirror_missing_puzzle_is_404(api, owner, monkeypatch):
+    _patch_fetch(monkeypatch, (png_bytes(), "image/png"))
+    response = await _mirror(api, owner["tokens"], uuid.uuid4())
+    assert response.status_code == 404
+
+
+async def test_mirror_maps_fetch_and_decode_failures(api, owner, monkeypatch):
+    puzzle_id = await _external_entry(api, owner["tokens"])
+
+    _patch_fetch(monkeypatch, None)  # CDN down, 404, or blocked: nothing came back
+    unavailable = await _mirror(api, owner["tokens"], puzzle_id)
+    assert unavailable.status_code == 422
+    assert "fetched" in unavailable.json()["detail"]
+
+    _patch_fetch(monkeypatch, (b"clearly not an image", "application/octet-stream"))
+    undecodable = await _mirror(api, owner["tokens"], puzzle_id)
+    assert undecodable.status_code == 422
+    assert "decodable" in undecodable.json()["detail"]
+
+    _patch_fetch(monkeypatch, (noisy_png_bytes(), "image/png"))
+    oversize = await _mirror(api, owner["tokens"], puzzle_id)
+    assert oversize.status_code == 413
+
+    # Nothing was stored and image_url was never moved: the media route is
+    # still empty and a working fetch still finds an external URL to mirror.
+    assert (await api.get(f"/api/v1/media/catalog/{puzzle_id}")).status_code == 404
+    _patch_fetch(monkeypatch, (png_bytes(), "image/png"))
+    assert (await _mirror(api, owner["tokens"], puzzle_id)).status_code == 200

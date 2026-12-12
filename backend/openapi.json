@@ -2751,7 +2751,7 @@
   },
   "info": {
     "title": "PieceKeeper API",
-    "version": "0.10.1"
+    "version": "0.10.2"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3584,6 +3584,55 @@
           }
         ],
         "summary": "Merge a duplicate catalog entry into another (superuser)",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/puzzles/{puzzle_id}/mirror-image": {
+      "post": {
+        "description": "v0.10.2: entries added by URL keep the store's CDN image URL, which\ntracking protection (Firefox ETP, uBlock, Safari ITP) blocks for many\nusers. Mirroring rehosts the bytes same-origin; any authenticated user\nmay trigger it \u2014 infrastructure, not a metadata change (the service\ndocstring records why the correction rights model does not apply).",
+        "operationId": "mirror_puzzle_image_api_v1_catalog_puzzles__puzzle_id__mirror_image_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "puzzle_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Puzzle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuzzleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Mirror the entry's external image URL into local storage",
         "tags": [
           "catalog"
         ]
