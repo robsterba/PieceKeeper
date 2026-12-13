@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -17,3 +18,91 @@ class AdminUserOut(BaseModel):
 
 class AdminUserUpdate(BaseModel):
     is_superuser: bool
+
+
+# ---- Integration diagnostics (v0.12): is every lookup piece configured and alive?
+
+
+class LookupProviderStatus(BaseModel):
+    """One LOOKUP_PROVIDERS entry: did its adapter instantiate?"""
+
+    name: str
+    configured: bool
+    error: str | None = None
+
+
+class SidecarUpstreamStatus(BaseModel):
+    """An upstream inside the sidecar's chain, as the sidecar reports it."""
+
+    name: str
+    configured: bool
+
+
+class SidecarStatus(BaseModel):
+    """The lookup sidecar (compose profile "lookup"): reachable, and what
+    its corpus holds. Reachable is None when the sidecar is not wired up."""
+
+    configured: bool
+    reachable: bool | None = None
+    corpus: int | None = None
+    misses: int | None = None
+    by_source: dict[str, int] | None = None
+    upstreams: list[SidecarUpstreamStatus] | None = None
+    latency_ms: int | None = None
+    error: str | None = None
+
+
+class WorkerStatus(BaseModel):
+    """The background worker, read from the procrastinate queue tables."""
+
+    alive: bool
+    last_heartbeat_age_seconds: float | None = None
+    todo: int | None = None
+    doing: int | None = None
+    failed: int | None = None
+    oldest_todo_age_seconds: float | None = None
+    error: str | None = None
+
+
+class EnrichmentStatus(BaseModel):
+    """Provider answers cached so far — proof the whole chain ran."""
+
+    cached_lookups: int
+    found: int
+    by_provider: dict[str, int]
+    last_completed_at: datetime | None = None
+
+
+class IntegrationsStatus(BaseModel):
+    """The passive snapshot behind the admin Integrations card."""
+
+    providers: list[LookupProviderStatus]
+    sidecar: SidecarStatus
+    worker: WorkerStatus
+    enrichment: EnrichmentStatus
+
+
+class IntegrationsProbeIn(BaseModel):
+    """Live-check request: the barcode providers are asked about. Any valid
+    EAN works — the probe validates the pipeline, not puzzle knowledge."""
+
+    barcode: str = "4005556244952"
+
+
+class ProbeResult(BaseModel):
+    """One provider's live-check outcome.
+
+    ok = answered (a match, or a healthy sidecar); no_match = the pipeline
+    worked but nobody knows this barcode; error = the check itself failed;
+    skipped = the provider is listed but not correctly configured.
+    """
+
+    name: str
+    status: Literal["ok", "no_match", "error", "skipped"]
+    latency_ms: int
+    detail: str | None = None
+
+
+class IntegrationsProbe(BaseModel):
+    barcode: str
+    results: list[ProbeResult]

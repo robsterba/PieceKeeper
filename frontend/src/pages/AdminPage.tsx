@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { listAdminUsers, setAdminFlag, type AdminUser } from "../api/admin";
 import { FeedbackReview } from "../components/FeedbackReview";
+import { IntegrationsPanel } from "../components/IntegrationsPanel";
 import { ModerationPanel } from "../components/ModerationPanel";
 import { useAuth } from "../auth/AuthContext";
 
@@ -93,18 +94,20 @@ function AccountsSection() {
   );
 }
 
-/** The admin area: accounts, catalog moderation, and feedback review — all
- * superuser-only (the nav link and the route guard enforce it too).
- * v0.11.0: compact working density (see .admin-page in the theme). */
+/** The admin area: integrations, accounts, catalog moderation, and feedback
+ * review — all superuser-only (the nav link and the route guard enforce it
+ * too). v0.11.0: compact working density (see .admin-page in the theme). */
 export function AdminPage() {
   return (
     <div className="admin-page">
       <div className="card settings-section">
         <h1>Admin</h1>
         <p className="form-hint">
-          Instance-wide tools: accounts, catalog moderation, and feedback.
+          Instance-wide tools: integrations, accounts, catalog moderation, and
+          feedback.
         </p>
       </div>
+      <IntegrationsPanel />
       <AccountsSection />
       <ModerationPanel />
       <FeedbackReview />

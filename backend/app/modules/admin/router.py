@@ -4,8 +4,14 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.modules.admin import service
-from app.modules.admin.schemas import AdminUserOut, AdminUserUpdate
+from app.modules.admin import integrations, service
+from app.modules.admin.schemas import (
+    AdminUserOut,
+    AdminUserUpdate,
+    IntegrationsProbe,
+    IntegrationsProbeIn,
+    IntegrationsStatus,
+)
 from app.modules.auth.deps import current_superuser
 from app.modules.auth.models import User
 
@@ -36,3 +42,33 @@ async def update_user(
     session: AsyncSession = Depends(get_session),
 ) -> AdminUserOut:
     return await service.set_superuser(session, user.id, user_id, body.is_superuser)
+
+
+@router.get(
+    "/admin/integrations",
+    response_model=IntegrationsStatus,
+    summary="Lookup integrations status (superuser)",
+)
+async def get_integrations(
+    user: User = Depends(current_superuser),
+    session: AsyncSession = Depends(get_session),
+) -> IntegrationsStatus:
+    """The passive snapshot behind the admin Integrations card: provider
+    configuration, sidecar reachability, worker heartbeat and backlog, and
+    the cached provider answers. Read-only, no quota spent."""
+    return await integrations.integrations_status(session)
+
+
+@router.post(
+    "/admin/integrations/probe",
+    response_model=IntegrationsProbe,
+    summary="Live-check the configured lookup providers (superuser)",
+)
+async def probe_integrations(
+    body: IntegrationsProbeIn,
+    user: User = Depends(current_superuser),
+) -> IntegrationsProbe:
+    """Exercise each configured provider once. The serper check spends one
+    search credit; the sidecar check is free. Writes nothing — probes call
+    providers directly, not the caching enrichment path."""
+    return await integrations.probe_integrations(body.barcode)

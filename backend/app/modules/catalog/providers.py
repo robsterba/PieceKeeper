@@ -20,6 +20,7 @@ normal outcome that must never block manual entry.
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import httpx
@@ -52,9 +53,10 @@ class LookupProvider(ABC):
     async def lookup(self, barcode: str) -> ProviderMatch | None: ...
 
 
-# Registry of known provider names -> classes. Adapters register themselves
-# at import time (tests register fakes here).
-_registry: dict[str, type[LookupProvider]] = {}
+# Registry of known provider names -> factories (the class objects double as
+# factories; the real adapters also accept a ``transport`` kwarg for tests).
+# Adapters register themselves at import time (tests register fakes here).
+_registry: dict[str, Callable[..., LookupProvider]] = {}
 
 
 def register_provider(cls: type[LookupProvider]) -> type[LookupProvider]:
@@ -122,6 +124,23 @@ def configured_providers() -> list[LookupProvider]:
             )
         providers.append(_registry[name]())
     return providers
+
+
+def instantiate_provider(
+    name: str, *, transport: httpx.AsyncBaseTransport | None = None
+) -> LookupProvider:
+    """Build one provider by name, or raise with the reason it cannot be built.
+
+    The admin integrations card uses this to report per-provider status
+    (KeyError = unknown name, RuntimeError = missing config) and the live
+    probe uses it to exercise one provider at a time. ``transport`` is the
+    test seam the real adapters accept; production passes None.
+    """
+    if name not in _registry:
+        raise KeyError(name)
+    if transport is None:
+        return _registry[name]()
+    return _registry[name](transport=transport)
 
 
 @register_provider

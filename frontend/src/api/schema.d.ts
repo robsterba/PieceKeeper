@@ -4,6 +4,50 @@
  */
 
 export interface paths {
+    "/api/v1/admin/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lookup integrations status (superuser)
+         * @description The passive snapshot behind the admin Integrations card: provider
+         *     configuration, sidecar reachability, worker heartbeat and backlog, and
+         *     the cached provider answers. Read-only, no quota spent.
+         */
+        get: operations["get_integrations_api_v1_admin_integrations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Live-check the configured lookup providers (superuser)
+         * @description Exercise each configured provider once. The serper check spends one
+         *     search credit; the sidecar check is free. Writes nothing — probes call
+         *     providers directly, not the caching enrichment path.
+         */
+        post: operations["probe_integrations_api_v1_admin_integrations_probe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -1193,6 +1237,22 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * EnrichmentStatus
+         * @description Provider answers cached so far — proof the whole chain ran.
+         */
+        EnrichmentStatus: {
+            /** By Provider */
+            by_provider: {
+                [key: string]: number;
+            };
+            /** Cached Lookups */
+            cached_lookups: number;
+            /** Found */
+            found: number;
+            /** Last Completed At */
+            last_completed_at?: string | null;
+        };
         /** ErrorModel */
         ErrorModel: {
             /** Detail */
@@ -1295,6 +1355,36 @@ export interface components {
             reason: string;
             /** Row */
             row: number;
+        };
+        /** IntegrationsProbe */
+        IntegrationsProbe: {
+            /** Barcode */
+            barcode: string;
+            /** Results */
+            results: components["schemas"]["ProbeResult"][];
+        };
+        /**
+         * IntegrationsProbeIn
+         * @description Live-check request: the barcode providers are asked about. Any valid
+         *     EAN works — the probe validates the pipeline, not puzzle knowledge.
+         */
+        IntegrationsProbeIn: {
+            /**
+             * Barcode
+             * @default 4005556244952
+             */
+            barcode: string;
+        };
+        /**
+         * IntegrationsStatus
+         * @description The passive snapshot behind the admin Integrations card.
+         */
+        IntegrationsStatus: {
+            enrichment: components["schemas"]["EnrichmentStatus"];
+            /** Providers */
+            providers: components["schemas"]["LookupProviderStatus"][];
+            sidecar: components["schemas"]["SidecarStatus"];
+            worker: components["schemas"]["WorkerStatus"];
         };
         /** InviteCreate */
         InviteCreate: {
@@ -1453,6 +1543,18 @@ export interface components {
             status: "found" | "not_found";
         };
         /**
+         * LookupProviderStatus
+         * @description One LOOKUP_PROVIDERS entry: did its adapter instantiate?
+         */
+        LookupProviderStatus: {
+            /** Configured */
+            configured: boolean;
+            /** Error */
+            error?: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
          * MemberCompletionOut
          * @description One member's derived completion state on an item (v0.8.0): dates only.
          *
@@ -1557,6 +1659,27 @@ export interface components {
             web_url: string;
             /** Width */
             width: number;
+        };
+        /**
+         * ProbeResult
+         * @description One provider's live-check outcome.
+         *
+         *     ok = answered (a match, or a healthy sidecar); no_match = the pipeline
+         *     worked but nobody knows this barcode; error = the check itself failed;
+         *     skipped = the provider is listed but not correctly configured.
+         */
+        ProbeResult: {
+            /** Detail */
+            detail?: string | null;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "no_match" | "error" | "skipped";
         };
         /**
          * PuzzleCollectionOut
@@ -1804,6 +1927,41 @@ export interface components {
         /** SharedStatsOut */
         SharedStatsOut: {
             summary: components["schemas"]["StatsSummaryOut"];
+        };
+        /**
+         * SidecarStatus
+         * @description The lookup sidecar (compose profile "lookup"): reachable, and what
+         *     its corpus holds. Reachable is None when the sidecar is not wired up.
+         */
+        SidecarStatus: {
+            /** By Source */
+            by_source?: {
+                [key: string]: number;
+            } | null;
+            /** Configured */
+            configured: boolean;
+            /** Corpus */
+            corpus?: number | null;
+            /** Error */
+            error?: string | null;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /** Misses */
+            misses?: number | null;
+            /** Reachable */
+            reachable?: boolean | null;
+            /** Upstreams */
+            upstreams?: components["schemas"]["SidecarUpstreamStatus"][] | null;
+        };
+        /**
+         * SidecarUpstreamStatus
+         * @description An upstream inside the sidecar's chain, as the sidecar reports it.
+         */
+        SidecarUpstreamStatus: {
+            /** Configured */
+            configured: boolean;
+            /** Name */
+            name: string;
         };
         /**
          * SpeedHistoryOut
@@ -2161,6 +2319,26 @@ export interface components {
             type: string;
         };
         /**
+         * WorkerStatus
+         * @description The background worker, read from the procrastinate queue tables.
+         */
+        WorkerStatus: {
+            /** Alive */
+            alive: boolean;
+            /** Doing */
+            doing?: number | null;
+            /** Error */
+            error?: string | null;
+            /** Failed */
+            failed?: number | null;
+            /** Last Heartbeat Age Seconds */
+            last_heartbeat_age_seconds?: number | null;
+            /** Oldest Todo Age Seconds */
+            oldest_todo_age_seconds?: number | null;
+            /** Todo */
+            todo?: number | null;
+        };
+        /**
          * WorkspaceCreate
          * @description Create a shared (household) workspace; the creator becomes its owner.
          */
@@ -2208,6 +2386,59 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_integrations_api_v1_admin_integrations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+        };
+    };
+    probe_integrations_api_v1_admin_integrations_probe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationsProbeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsProbe"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_users_api_v1_admin_users_get: {
         parameters: {
             query?: never;

@@ -48,6 +48,22 @@ class StatsOut(BaseModel):
     by_source: dict[str, int]
 
 
+class UpstreamOut(BaseModel):
+    name: str
+    configured: bool
+
+
+class StatusOut(BaseModel):
+    """Deployment self-description for PieceKeeper's admin integrations card:
+    which upstreams are in the chain and what the corpus holds. One call, so
+    the main app's status check needs no quota and no sidecar round trips."""
+
+    upstreams: list[UpstreamOut]
+    corpus: int
+    misses: int
+    by_source: dict[str, int]
+
+
 def _utcnow() -> datetime:
     """Naive UTC, matching the timestamps the SQLite round trip hands back."""
     return datetime.now(UTC).replace(tzinfo=None)
@@ -163,3 +179,25 @@ async def stats() -> StatsOut:
         rows = await session.execute(select(Corpus.source, func.count()).group_by(Corpus.source))
         by_source = {source: count for source, count in rows}
     return StatsOut(corpus=corpus, misses=misses, by_source=by_source)
+
+
+@app.get("/api/status", response_model=StatusOut)
+async def sidecar_status() -> StatusOut:
+    """The upstream chain as this deployment runs it: UPCitemdb is always in
+    (its free tier is keyless), EAN-DB only when a JWT is configured."""
+    from app.providers import EanDb, Upcitemdb
+
+    async with get_sessions()() as session:
+        corpus = (await session.execute(select(func.count()).select_from(Corpus))).scalar_one()
+        misses = (await session.execute(select(func.count()).select_from(Miss))).scalar_one()
+        rows = await session.execute(select(Corpus.source, func.count()).group_by(Corpus.source))
+        by_source = {source: count for source, count in rows}
+    return StatusOut(
+        upstreams=[
+            UpstreamOut(name=Upcitemdb.name, configured=True),
+            UpstreamOut(name=EanDb.name, configured=bool(get_settings().eandb_key)),
+        ],
+        corpus=corpus,
+        misses=misses,
+        by_source=by_source,
+    )

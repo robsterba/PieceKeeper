@@ -173,3 +173,26 @@ async def test_health_and_stats(client):
     stats = (await client.get("/api/stats")).json()
     assert stats["corpus"] == 4
     assert stats["by_source"] == {"uhtt": 4}
+
+
+async def test_status_reports_the_upstream_chain(client, monkeypatch):
+    """The main app's integrations card asks this instead of guessing from
+    env vars: the sidecar itself says which upstreams are active."""
+    from app.config import get_settings
+    from app.db import get_sessions
+
+    await _import_sample(get_sessions())
+
+    monkeypatch.setattr(get_settings(), "eandb_key", "", raising=False)
+    body = (await client.get("/api/status")).json()
+    assert body["upstreams"] == [
+        {"name": "upcitemdb", "configured": True},
+        {"name": "eandb", "configured": False},
+    ]
+    assert body["corpus"] == 4
+    assert body["misses"] == 0
+    assert body["by_source"] == {"uhtt": 4}
+
+    monkeypatch.setattr(get_settings(), "eandb_key", "some-jwt", raising=False)
+    body = (await client.get("/api/status")).json()
+    assert body["upstreams"][1] == {"name": "eandb", "configured": True}

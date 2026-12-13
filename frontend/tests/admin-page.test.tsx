@@ -12,6 +12,8 @@ import type { AdminUser } from "../src/api/admin";
 vi.mock("../src/api/admin", () => ({
   listAdminUsers: vi.fn(),
   setAdminFlag: vi.fn(),
+  getIntegrations: vi.fn(),
+  probeIntegrations: vi.fn(),
 }));
 
 vi.mock("../src/api/feedback", () => ({
@@ -41,7 +43,11 @@ vi.mock("../src/api/workspaces", () => ({
   leaveWorkspace: vi.fn(),
 }));
 
-import { listAdminUsers, setAdminFlag } from "../src/api/admin";
+import {
+  getIntegrations,
+  listAdminUsers,
+  setAdminFlag,
+} from "../src/api/admin";
 
 const ADMIN_ID = "11111111-1111-1111-1111-111111111111";
 const USER_ID = "22222222-2222-2222-2222-222222222222";
@@ -92,6 +98,20 @@ function renderAdmin() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getIntegrations).mockResolvedValue({
+    providers: [],
+    sidecar: { configured: false, error: null },
+    worker: {
+      alive: false,
+      last_heartbeat_age_seconds: null,
+      todo: 0,
+      doing: 0,
+      failed: 0,
+      oldest_todo_age_seconds: null,
+      error: null,
+    },
+    enrichment: { cached_lookups: 0, found: 0, by_provider: {}, last_completed_at: null },
+  });
   vi.mocked(listAdminUsers).mockResolvedValue([
     account({ id: ADMIN_ID, email: "admin@example.com", display_name: "Admin", is_superuser: true }),
     account(),

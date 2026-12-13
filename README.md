@@ -37,6 +37,10 @@ community puzzle catalog.
   editing with an unverified-first triage queue, paging, in-place verify, and
   per-entry collection usage), feedback review, and account management with
   admin flagging
+- Admin integrations card: a live view of the lookup pipeline — provider
+  configuration, sidecar reachability and corpus size, worker heartbeat and
+  queue backlog, cached enrichment activity — plus a per-provider live
+  check (the serper check spends one search credit, everything else is free)
 
 **Completions and timing**
 - Log past completions with or without a time

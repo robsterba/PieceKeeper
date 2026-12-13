@@ -467,6 +467,7 @@ main {
 .badge-unopened     { background: color-mix(in srgb, var(--info) 18%, transparent); color: var(--info); }
 .badge-in_progress  { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
 .badge-completed    { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+.badge-error        { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
 .badge-lent_out     { background: color-mix(in srgb, var(--info) 18%, transparent); color: var(--info); }
 .badge-traded_away  { background: color-mix(in srgb, var(--text-secondary) 15%, transparent); color: var(--text-secondary); }
 .badge-wishlist     { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
