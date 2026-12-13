@@ -13,12 +13,14 @@ def fresh_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("LOOKUP_UPCITEMDB_KEY", "")
     monkeypatch.setenv("LOOKUP_BOOTSTRAP_IMPORT", "")
     get_settings.cache_clear()
-    from app import db
+    from app import db, providers
 
+    providers._image_bases.clear()
     db._engine = None
     db._sessions = None
     yield
     get_settings.cache_clear()
+    providers._image_bases.clear()
     db._engine = None
     db._sessions = None
 

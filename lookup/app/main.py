@@ -183,9 +183,10 @@ async def stats() -> StatsOut:
 
 @app.get("/api/status", response_model=StatusOut)
 async def sidecar_status() -> StatusOut:
-    """The upstream chain as this deployment runs it: UPCitemdb is always in
+    """The upstream chain as this deployment runs it, in priority order:
+    MySpeedPuzzling only when a PAT is configured, UPCitemdb always in
     (its free tier is keyless), EAN-DB only when a JWT is configured."""
-    from app.providers import EanDb, Upcitemdb
+    from app.providers import EanDb, MySpeedPuzzling, Upcitemdb
 
     async with get_sessions()() as session:
         corpus = (await session.execute(select(func.count()).select_from(Corpus))).scalar_one()
@@ -194,6 +195,7 @@ async def sidecar_status() -> StatusOut:
         by_source = {source: count for source, count in rows}
     return StatusOut(
         upstreams=[
+            UpstreamOut(name=MySpeedPuzzling.name, configured=bool(get_settings().msp_token)),
             UpstreamOut(name=Upcitemdb.name, configured=True),
             UpstreamOut(name=EanDb.name, configured=bool(get_settings().eandb_key)),
         ],

@@ -27,7 +27,8 @@ community puzzle catalog.
   catalog → community → async providers
 - Lookup sidecar (opt-in, compose profile `lookup`): an offline barcode
   corpus (UhttBarcodeReference import) plus optional UPCitemdb/EAN-DB
-  upstreams, and a `serper` provider that searches the web for unknown
+  upstreams, a MySpeedPuzzling catalog upstream (documented API, exact
+  piece counts), and a `serper` provider that searches the web for unknown
   barcodes and parses the product pages it finds,
   cached so every answer — imported or fetched — keeps serving; scans
   enrich into unverified community entries automatically
@@ -143,6 +144,7 @@ All knobs live in `.env` (see `.env.example` for the full annotated list):
 | `LOOKUP_HTTP_URL` | empty | The sidecar's barcode endpoint (required for the `http` provider) |
 | `LOOKUP_UPCITEMDB_KEY` | empty | Sidecar only: UPCitemdb free-tier key; empty disables that upstream |
 | `LOOKUP_EANDB_KEY` | empty | Sidecar only: ean-db.com JWT; empty disables that upstream |
+| `LOOKUP_MSP_TOKEN` | empty | Sidecar only: myspeedpuzzling.com personal access token; empty disables that upstream |
 | `LOOKUP_SERPER_KEY` | empty | serper.dev API key (required for the `serper` provider) |
 | `LOOKUP_PORT` | `8010` | Sidecar only: host port |
 | `URL_LOOKUP_ALLOW_PRIVATE_TARGETS` | `false` | e2e/CI only: lets add-by-URL fetches reach private/container addresses |

@@ -184,8 +184,10 @@ async def test_status_reports_the_upstream_chain(client, monkeypatch):
     await _import_sample(get_sessions())
 
     monkeypatch.setattr(get_settings(), "eandb_key", "", raising=False)
+    monkeypatch.setattr(get_settings(), "msp_token", "", raising=False)
     body = (await client.get("/api/status")).json()
     assert body["upstreams"] == [
+        {"name": "myspeedpuzzling", "configured": False},
         {"name": "upcitemdb", "configured": True},
         {"name": "eandb", "configured": False},
     ]
@@ -195,4 +197,8 @@ async def test_status_reports_the_upstream_chain(client, monkeypatch):
 
     monkeypatch.setattr(get_settings(), "eandb_key", "some-jwt", raising=False)
     body = (await client.get("/api/status")).json()
-    assert body["upstreams"][1] == {"name": "eandb", "configured": True}
+    assert body["upstreams"][2] == {"name": "eandb", "configured": True}
+
+    monkeypatch.setattr(get_settings(), "msp_token", "msp_pat_token", raising=False)
+    body = (await client.get("/api/status")).json()
+    assert body["upstreams"][0] == {"name": "myspeedpuzzling", "configured": True}

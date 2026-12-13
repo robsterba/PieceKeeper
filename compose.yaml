@@ -88,6 +88,9 @@ services:
       LOOKUP_DB_PATH: /data/lookup.db
       LOOKUP_UPCITEMDB_KEY: ${LOOKUP_UPCITEMDB_KEY:-}
       LOOKUP_EANDB_KEY: ${LOOKUP_EANDB_KEY:-}
+      LOOKUP_MSP_TOKEN: ${LOOKUP_MSP_TOKEN:-}
+      LOOKUP_MSP_BASE_URL: ${LOOKUP_MSP_BASE_URL:-https://myspeedpuzzling.com}
+      LOOKUP_MSP_IMAGE_BASE: ${LOOKUP_MSP_IMAGE_BASE:-}
       # Boot-time import when the corpus is empty (e2e uses the shipped sample).
       LOOKUP_BOOTSTRAP_IMPORT: ${LOOKUP_BOOTSTRAP_IMPORT:-}
     volumes:

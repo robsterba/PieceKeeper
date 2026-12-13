@@ -14,9 +14,9 @@ sidecar never talks to PieceKeeper's database.
 1. **Corpus hit** → answer instantly (no external call).
 2. **Recent miss** (inside the TTL) → 404 without asking upstream again —
    the free-tier quota is precious.
-3. **Upstreams in order** (UPCitemdb keyless first; EAN-DB second when a
-   JWT is configured) → the first hit is inserted into the corpus and
-   returned.
+3. **Upstreams in order** (MySpeedPuzzling first when a PAT is configured,
+   then UPCitemdb keyless; EAN-DB second when a JWT is configured) → the
+   first hit is inserted into the corpus and returned.
 4. **Upstreams answered but nobody knew** → the miss is recorded and 404
    returned. If every upstream failed (rate limit, network), nothing is
    recorded: the next scan asks again.
@@ -67,6 +67,42 @@ Re-running the import is safe (upsert). `--all` keeps non-puzzle rows too if
 you ever want a generic barcode cache, and `--source` tags the rows for the
 `/api/stats` breakdown.
 
+## MySpeedPuzzling upstream (opt-in)
+
+[MySpeedPuzzling](https://myspeedpuzzling.com) — the speed-puzzling
+community site — documents a REST API whose
+`GET /api/v1/puzzles?ean={code}` answers with the puzzle's name,
+manufacturer, **exact piece count**, box image, and every EAN it carries.
+That is better puzzle data than the retail databases, so the upstream leads
+the chain when configured (it also spares UPCitemdb's small free quota; its
+answers land in the corpus like any other upstream's).
+
+To enable it:
+
+1. Create an account at myspeedpuzzling.com (free).
+2. Read and accept their API fair-use policy, then generate a **personal
+   access token** in your profile settings (it looks like
+   `msp_pat_…`; the token is yours — usage is audited per token).
+3. Set `LOOKUP_MSP_TOKEN` in `.env` and restart the sidecar.
+
+Notes:
+
+- Their published limit is **60 requests/minute per token** (`429` with a
+  `Retry-After` header); the sidecar treats that as a retry-later upstream
+  failure, so a rate-limited scan asks again next time and nothing is
+  negatively cached. Interactive scans sit far below the cap, and every
+  answer is cached in the corpus forever.
+- Point `LOOKUP_MSP_BASE_URL` at `https://sandbox.myspeedpuzzling.com` to
+  develop against their sandbox (test accounts are published on their
+  for-developers page).
+- The API returns box images as storage paths; the sidecar resolves the
+  public host once from `/api/v1/brands`' absolute `logo_url` (same host)
+  and caches it for the process. Set `LOOKUP_MSP_IMAGE_BASE` to pin the
+  host explicitly and skip that call.
+- An empty result is a genuine miss (the barcode is not in their catalog);
+  auth trouble (`401`/`403`) raises so the chain retries instead of
+  recording a miss.
+
 ## Configuration
 
 | Env var | Default | Notes |
@@ -74,6 +110,9 @@ you ever want a generic barcode cache, and `--source` tags the rows for the
 | `LOOKUP_DB_PATH` | `/data/lookup.db` | SQLite file in the mounted volume |
 | `LOOKUP_UPCITEMDB_KEY` | empty | UPCitemdb is keyless by default: the EXPLORER tier needs no signup (~100 lookups/day, rate limited per IP). A paid DEV/PRO key only upgrades the quota |
 | `LOOKUP_EANDB_KEY` | empty | ean-db.com JWT (free account = 250 lookups). Set it and EAN-DB joins the chain behind UPCitemdb; empty = disabled |
+| `LOOKUP_MSP_TOKEN` | empty | myspeedpuzzling.com personal access token (fair-use policy + profile settings). Set it and MySpeedPuzzling leads the chain; empty = disabled |
+| `LOOKUP_MSP_BASE_URL` | `https://myspeedpuzzling.com` | API base; the sandbox is `https://sandbox.myspeedpuzzling.com` |
+| `LOOKUP_MSP_IMAGE_BASE` | empty | Public host for card images (derived from `/api/v1/brands` when empty) |
 | `LOOKUP_MISS_TTL_DAYS` | `30` | How long an upstream miss is remembered before re-asking |
 | `LOOKUP_BOOTSTRAP_IMPORT` | empty | Import this TSV on boot when the corpus is empty (e2e uses the shipped sample) |
 | `LOOKUP_PORT` (compose) | `8010` | Host port for the sidecar |
@@ -84,6 +123,8 @@ you ever want a generic barcode cache, and `--source` tags the rows for the
   artist, dimensions, image_url, confidence, source) or 404
 - `GET /health` → status + corpus size (compose healthcheck)
 - `GET /api/stats` → corpus and miss counts, rows by source
+- `GET /api/status` → upstream chain + corpus counts (the admin
+  Integrations card's one-call ping)
 
 ## Development
 

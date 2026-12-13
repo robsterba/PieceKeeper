@@ -17,6 +17,18 @@ class Settings(BaseSettings):
     # ean-db.com product API: JWT bearer, 250 free lookups per account.
     # Unlike UPCitemdb there is no keyless tier — empty key = not in the chain.
     eandb_key: str = ""
+    # myspeedpuzzling.com puzzle catalog: a personal access token (profile
+    # settings, after accepting their fair-use policy) unlocks the documented
+    # GET /api/v1/puzzles?ean= lookup (60 requests/min per token). Curated
+    # puzzle data with exact piece counts, so it leads the chain when set;
+    # empty token = not in the chain.
+    msp_token: str = ""
+    # API base — point at https://sandbox.myspeedpuzzling.com to test there.
+    msp_base_url: str = "https://myspeedpuzzling.com"
+    # Card images arrive as storage paths; the public host is derived once
+    # from /api/v1/brands' absolute logo_url. Set this to pin the host
+    # explicitly (e.g. https://images.example.com) and skip that derivation.
+    msp_image_base: str = ""
     # Shared timeout for every upstream in the chain.
     upstream_timeout_seconds: float = 5.0
     # Negative-cache TTL: a barcode the upstreams could not answer is not
