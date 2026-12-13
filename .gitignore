@@ -30,3 +30,6 @@ e2e/.playwright/
 *.log
 .DS_Store
 frontend/tsconfig.tsbuildinfo
+
+# Backup sidecar output (host bind: ./backups)
+backups/

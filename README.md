@@ -121,6 +121,15 @@ solve times, unless a member opts in to sharing.
 Media storage is swappable: a local volume by default, or any S3-compatible
 backend (`STORAGE_BACKEND=s3`/`minio`, e.g. SeaweedFS, Garage, R2).
 
+## Backups
+
+A compose sidecar (profile `backup`) dumps the database, the media volume,
+and the lookup corpus into `./backups` nightly and ages files out after
+`BACKUP_KEEP_DAYS`. Enable it with `COMPOSE_PROFILES=lookup,backup` (or
+`--profile backup`), run one immediately with `make backup`, and copy the
+directory off the host regularly. Restore procedures — tested, not aspirational —
+are in [backup/README.md](backup/README.md).
+
 ## Configuration
 
 All knobs live in `.env` (see `.env.example` for the full annotated list):
@@ -145,6 +154,7 @@ All knobs live in `.env` (see `.env.example` for the full annotated list):
 backend/   FastAPI app (core/ + modules/), Alembic migrations, tests
 frontend/  React 18 + Vite TypeScript PWA shell
 lookup/    Barcode lookup sidecar (opt-in compose profile; its own README)
+backup/    Scheduled backup sidecar scripts + restore docs (its own README)
 e2e/       Playwright end-to-end tests (desktop + 375px mobile)
 VERSION    Single source of truth for the app version (semver, no v prefix)
 ```

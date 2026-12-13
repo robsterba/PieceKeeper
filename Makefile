@@ -1,4 +1,4 @@
-.PHONY: openapi backend-lint backend-typecheck backend-test frontend-install frontend-test frontend-dev build up down logs e2e cloud-parity cloud-parity-down
+.PHONY: openapi backend-lint backend-typecheck backend-test frontend-install frontend-test frontend-dev build up down logs backup e2e cloud-parity cloud-parity-down
 
 # Backend ------------------------------------------------------------
 
@@ -39,6 +39,9 @@ down:
 
 logs:
 	docker compose logs -f api worker
+
+backup:  ## Run one backup now (needs the db up; writes ./backups)
+	docker compose --profile backup run --rm backup /usr/local/bin/backup.sh
 
 e2e:
 	docker compose --profile lookup down -v --remove-orphans
