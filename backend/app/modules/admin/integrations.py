@@ -86,16 +86,25 @@ async def sidecar_status(transport: httpx.AsyncBaseTransport | None = None) -> S
             error='The "http" provider is not in LOOKUP_PROVIDERS (or LOOKUP_HTTP_URL is empty)',
         )
     base = _sidecar_root(settings.lookup_http_url)
+    ping_url = f"{base}/api/status"
     started = time.perf_counter()
     try:
         async with httpx.AsyncClient(
             timeout=settings.lookup_http_timeout_seconds, transport=transport
         ) as client:
-            response = await client.get(f"{base}/api/status")
+            response = await client.get(ping_url)
         response.raise_for_status()
         body = response.json()
     except Exception as exc:  # noqa: BLE001 - a status card must never raise
-        return SidecarStatus(configured=True, reachable=False, error=_clip(str(exc)))
+        # Name the address that was tried: a connect failure says nothing on
+        # its own ("All connection attempts failed"), and the URL is the fix —
+        # e.g. a LOOKUP_HTTP_URL with the host-published port (8010) instead
+        # of the in-network one (8000). httpx status errors already embed the
+        # URL, so it is not appended twice.
+        detail = str(exc) or type(exc).__name__
+        if ping_url not in detail:
+            detail = f"{detail} — pinged {ping_url}"
+        return SidecarStatus(configured=True, reachable=False, error=_clip(detail))
     latency_ms = int((time.perf_counter() - started) * 1000)
     upstreams = [
         SidecarUpstreamStatus(

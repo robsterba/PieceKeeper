@@ -35,6 +35,12 @@ docker compose --profile lookup up -d
 curl http://localhost:8010/health     # {"status":"ok","corpus":0}
 ```
 
+Caution: the `8010` above is the port published **on the host**, for checks
+like this curl. Inside the compose network the sidecar listens on `8000`,
+which is what PieceKeeper's containers must use:
+`LOOKUP_HTTP_URL=http://lookup:8000/api/barcode` — `:8010` (or `localhost`)
+there makes every scan miss the sidecar.
+
 `api` and `worker` read the provider config on their next start — if they
 were already running, restart them after flipping the env.
 

@@ -120,6 +120,37 @@ async def test_sidecar_status_unreachable_reports_the_error(monkeypatch):
     assert status.configured is True
     assert status.reachable is False
     assert "sidecar" in (status.error or "")
+    # The error names the address it tried — the fix is usually in that URL.
+    assert "pinged http://lookup:8000/api/status" in (status.error or "")
+
+
+async def test_sidecar_error_names_a_host_port_mistake(monkeypatch):
+    """The real-world case (a production v0.12.1 deploy): LOOKUP_HTTP_URL
+    carried the host-published port. The card must say which URL refused,
+    so the ten-second diagnosis is "8010 doesn't belong there"."""
+    _wire_providers(monkeypatch, ["http"])
+    _wire_sidecar(monkeypatch, url="http://lookup:8010/api/barcode")
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("All connection attempts failed")
+
+    status = await integrations.sidecar_status(transport=httpx.MockTransport(handler))
+    assert status.reachable is False
+    assert (status.error or "").endswith("— pinged http://lookup:8010/api/status")
+
+
+async def test_sidecar_http_error_does_not_duplicate_the_url(monkeypatch):
+    """httpx status errors already embed the URL; the card must not say it
+    twice (a stale sidecar without /api/status answers 404)."""
+    _wire_providers(monkeypatch, ["http"])
+    _wire_sidecar(monkeypatch)
+
+    status = await integrations.sidecar_status(
+        transport=httpx.MockTransport(lambda r: httpx.Response(404))
+    )
+    assert status.reachable is False
+    assert "404" in (status.error or "")
+    assert (status.error or "").count("/api/status") == 1
 
 
 # ---- Passive snapshot: worker queue and cached enrichment --------------------
