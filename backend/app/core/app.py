@@ -100,6 +100,7 @@ def create_app() -> FastAPI:
     from app.modules.collection.router import router as collection_router
     from app.modules.completions.router import router as completions_router
     from app.modules.feedback.router import router as feedback_router
+    from app.modules.msp.router import router as msp_router
     from app.modules.recommendations.router import router as recommendations_router
     from app.modules.sharing.router import router as sharing_router
     from app.modules.stats.router import router as stats_router
@@ -126,8 +127,14 @@ def create_app() -> FastAPI:
     app.include_router(sharing_router, prefix="/api/v1")
     app.include_router(recommendations_router, prefix="/api/v1")
     app.include_router(url_ingest_router, prefix="/api/v1")
+    app.include_router(msp_router, prefix="/api/v1")
     app.include_router(feedback_router, prefix="/api/v1")
     app.include_router(admin_router, prefix="/api/v1")
+
+    if settings.msp_fixture_enabled:
+        from app.modules.msp.fixture import router as msp_fixture_router
+
+        app.include_router(msp_fixture_router)
 
     _mount_spa(app)
     return app

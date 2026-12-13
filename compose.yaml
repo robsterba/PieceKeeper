@@ -39,6 +39,10 @@ services:
       # api fetch the fixture store page inside the compose network. Leave
       # false everywhere else — it disables the SSRF private-address check.
       URL_LOOKUP_ALLOW_PRIVATE_TARGETS: ${URL_LOOKUP_ALLOW_PRIVATE_TARGETS:-false}
+      # MySpeedPuzzling import (settings page): their documented API base.
+      # The e2e stack points both of these at the fixture routes instead.
+      MSP_BASE_URL: ${MSP_BASE_URL:-https://myspeedpuzzling.com}
+      MSP_FIXTURE_ENABLED: ${MSP_FIXTURE_ENABLED:-false}
     volumes:
       - media-data:/data/media
     ports:

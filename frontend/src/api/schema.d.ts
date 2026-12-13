@@ -664,6 +664,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/msp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Link status for the caller */
+        get: operations["msp_status_api_v1_msp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/msp/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import selected results as completions */
+        post: operations["msp_import_api_v1_msp_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/msp/results/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The account's results, mapped to what an import would do */
+        post: operations["msp_preview_api_v1_msp_results_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/msp/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save (and validate) a personal access token */
+        put: operations["msp_save_token_api_v1_msp_token_put"];
+        post?: never;
+        /** Unlink the account */
+        delete: operations["msp_delete_token_api_v1_msp_token_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recommendations": {
         parameters: {
             query?: never;
@@ -1613,6 +1682,133 @@ export interface components {
              * Format: uuid
              */
             into: string;
+        };
+        /** MspImportIn */
+        MspImportIn: {
+            /**
+             * Mode
+             * @default speed
+             * @enum {string}
+             */
+            mode: "casual" | "speed" | "competition";
+            /** Time Ids */
+            time_ids: string[];
+            /** Workspace Id */
+            workspace_id?: string | null;
+        };
+        /** MspImportReportOut */
+        MspImportReportOut: {
+            /** Created Items */
+            created_items: number;
+            /** Created Puzzles */
+            created_puzzles: number;
+            /** Imported */
+            imported: number;
+            /** Skipped */
+            skipped: components["schemas"]["MspSkippedRow"][];
+            /** Skipped Already Imported */
+            skipped_already_imported: number;
+        };
+        /** MspPreviewIn */
+        MspPreviewIn: {
+            /** Workspace Id */
+            workspace_id?: string | null;
+        };
+        /** MspPreviewOut */
+        MspPreviewOut: {
+            /** Account Name */
+            account_name?: string | null;
+            /** Already Imported */
+            already_imported: number;
+            /** Importable */
+            importable: number;
+            /** Rows */
+            rows: components["schemas"]["MspResultRowOut"][];
+            /** Skipped */
+            skipped: number;
+            /** Total */
+            total: number;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+        };
+        /**
+         * MspResultRowOut
+         * @description One MySpeedPuzzling result, as the preview table shows it.
+         */
+        MspResultRowOut: {
+            /**
+             * Already Imported
+             * @default false
+             */
+            already_imported: boolean;
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Date Precision
+             * @default day
+             */
+            date_precision: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Importable */
+            importable: boolean;
+            /**
+             * In Collection
+             * @default false
+             */
+            in_collection: boolean;
+            /** Manufacturer Name */
+            manufacturer_name: string;
+            /** Pieces Count */
+            pieces_count: number;
+            /** Puzzle Name */
+            puzzle_name: string;
+            /** Reason */
+            reason?: string | null;
+            /** Team Name */
+            team_name?: string | null;
+            /** Time Id */
+            time_id: string;
+            /** Time Seconds */
+            time_seconds: number | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "solo" | "duo" | "team";
+        };
+        /** MspSkippedRow */
+        MspSkippedRow: {
+            /** Reason */
+            reason: string;
+            /** Time Id */
+            time_id: string;
+        };
+        /** MspStatusOut */
+        MspStatusOut: {
+            /** Account Name */
+            account_name?: string | null;
+            /**
+             * Imported Completions
+             * @default 0
+             */
+            imported_completions: number;
+            /** Last Import At */
+            last_import_at?: string | null;
+            /** Linked */
+            linked: boolean;
+            /** Token Masked */
+            token_masked?: string | null;
+        };
+        /** MspTokenIn */
+        MspTokenIn: {
+            /** Token */
+            token: string;
         };
         /**
          * NarrativeOut
@@ -3705,6 +3901,143 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    msp_status_api_v1_msp_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MspStatusOut"];
+                };
+            };
+        };
+    };
+    msp_import_api_v1_msp_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MspImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MspImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    msp_preview_api_v1_msp_results_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MspPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MspPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    msp_save_token_api_v1_msp_token_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MspTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MspStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    msp_delete_token_api_v1_msp_token_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

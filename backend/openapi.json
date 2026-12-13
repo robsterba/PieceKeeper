@@ -1350,6 +1350,366 @@
         "title": "MergeIn",
         "type": "object"
       },
+      "MspImportIn": {
+        "properties": {
+          "mode": {
+            "default": "speed",
+            "enum": [
+              "casual",
+              "speed",
+              "competition"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "time_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Time Ids",
+            "type": "array"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "required": [
+          "time_ids"
+        ],
+        "title": "MspImportIn",
+        "type": "object"
+      },
+      "MspImportReportOut": {
+        "properties": {
+          "created_items": {
+            "title": "Created Items",
+            "type": "integer"
+          },
+          "created_puzzles": {
+            "title": "Created Puzzles",
+            "type": "integer"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/MspSkippedRow"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "skipped_already_imported": {
+            "title": "Skipped Already Imported",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "imported",
+          "skipped_already_imported",
+          "created_puzzles",
+          "created_items",
+          "skipped"
+        ],
+        "title": "MspImportReportOut",
+        "type": "object"
+      },
+      "MspPreviewIn": {
+        "properties": {
+          "workspace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "title": "MspPreviewIn",
+        "type": "object"
+      },
+      "MspPreviewOut": {
+        "properties": {
+          "account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Name"
+          },
+          "already_imported": {
+            "title": "Already Imported",
+            "type": "integer"
+          },
+          "importable": {
+            "title": "Importable",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MspResultRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "rows",
+          "total",
+          "importable",
+          "already_imported",
+          "skipped"
+        ],
+        "title": "MspPreviewOut",
+        "type": "object"
+      },
+      "MspResultRowOut": {
+        "description": "One MySpeedPuzzling result, as the preview table shows it.",
+        "properties": {
+          "already_imported": {
+            "default": false,
+            "title": "Already Imported",
+            "type": "boolean"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "date_precision": {
+            "default": "day",
+            "title": "Date Precision",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "importable": {
+            "title": "Importable",
+            "type": "boolean"
+          },
+          "in_collection": {
+            "default": false,
+            "title": "In Collection",
+            "type": "boolean"
+          },
+          "manufacturer_name": {
+            "title": "Manufacturer Name",
+            "type": "string"
+          },
+          "pieces_count": {
+            "title": "Pieces Count",
+            "type": "integer"
+          },
+          "puzzle_name": {
+            "title": "Puzzle Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "team_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Name"
+          },
+          "time_id": {
+            "title": "Time Id",
+            "type": "string"
+          },
+          "time_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Seconds"
+          },
+          "type": {
+            "enum": [
+              "solo",
+              "duo",
+              "team"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time_id",
+          "type",
+          "puzzle_name",
+          "manufacturer_name",
+          "pieces_count",
+          "time_seconds",
+          "finished_at",
+          "importable"
+        ],
+        "title": "MspResultRowOut",
+        "type": "object"
+      },
+      "MspSkippedRow": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "time_id": {
+            "title": "Time Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time_id",
+          "reason"
+        ],
+        "title": "MspSkippedRow",
+        "type": "object"
+      },
+      "MspStatusOut": {
+        "properties": {
+          "account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Name"
+          },
+          "imported_completions": {
+            "default": 0,
+            "title": "Imported Completions",
+            "type": "integer"
+          },
+          "last_import_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Import At"
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "token_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Masked"
+          }
+        },
+        "required": [
+          "linked"
+        ],
+        "title": "MspStatusOut",
+        "type": "object"
+      },
+      "MspTokenIn": {
+        "properties": {
+          "token": {
+            "maxLength": 80,
+            "minLength": 8,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "MspTokenIn",
+        "type": "object"
+      },
       "NarrativeOut": {
         "description": "The cached LLM narrative, when one has been generated.",
         "properties": {
@@ -3171,7 +3531,7 @@
   },
   "info": {
     "title": "PieceKeeper API",
-    "version": "0.14.0"
+    "version": "0.15.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5338,6 +5698,187 @@
         "summary": "Serve a photo variant by expiring signature (no bearer token needed)",
         "tags": [
           "completions"
+        ]
+      }
+    },
+    "/api/v1/msp": {
+      "get": {
+        "operationId": "msp_status_api_v1_msp_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MspStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Link status for the caller",
+        "tags": [
+          "MySpeedPuzzling"
+        ]
+      }
+    },
+    "/api/v1/msp/import": {
+      "post": {
+        "operationId": "msp_import_api_v1_msp_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MspImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MspImportReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Import selected results as completions",
+        "tags": [
+          "MySpeedPuzzling"
+        ]
+      }
+    },
+    "/api/v1/msp/results/preview": {
+      "post": {
+        "operationId": "msp_preview_api_v1_msp_results_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MspPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MspPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The account's results, mapped to what an import would do",
+        "tags": [
+          "MySpeedPuzzling"
+        ]
+      }
+    },
+    "/api/v1/msp/token": {
+      "delete": {
+        "operationId": "msp_delete_token_api_v1_msp_token_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Unlink the account",
+        "tags": [
+          "MySpeedPuzzling"
+        ]
+      },
+      "put": {
+        "operationId": "msp_save_token_api_v1_msp_token_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MspTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MspStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Save (and validate) a personal access token",
+        "tags": [
+          "MySpeedPuzzling"
         ]
       }
     },

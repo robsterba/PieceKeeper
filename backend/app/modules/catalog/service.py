@@ -47,6 +47,25 @@ def normalize_image_url(url: str | None) -> str | None:
     return cleaned or None
 
 
+async def find_puzzle(
+    session: AsyncSession, *, brand: str, title: str, piece_count: int
+) -> Puzzle | None:
+    """Read-only catalog match by (brand, title, piece_count) — the dedupe
+    key find_or_create_puzzle applies without a barcode. The MySpeedPuzzling
+    import preview uses it to say what a result will attach to without
+    writing anything."""
+    stmt = (
+        select(Puzzle)
+        .where(
+            Puzzle.brand == _normalize_text(brand),
+            Puzzle.title == _normalize_text(title),
+            Puzzle.piece_count == piece_count,
+        )
+        .limit(1)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
 async def find_or_create_puzzle(
     session: AsyncSession,
     *,
@@ -76,14 +95,9 @@ async def find_or_create_puzzle(
     if barcode:
         stmt = stmt.where(Puzzle.barcode == barcode)
     else:
-        stmt = stmt.where(
-            Puzzle.brand == brand,
-            Puzzle.title == title,
-            Puzzle.piece_count == piece_count,
-        )
-    existing = (await session.execute(stmt.limit(1))).scalar_one_or_none()
-    if existing is not None:
-        return existing, False
+        existing = await find_puzzle(session, brand=brand, title=title, piece_count=piece_count)
+        if existing is not None:
+            return existing, False
 
     puzzle = Puzzle(
         barcode=barcode,

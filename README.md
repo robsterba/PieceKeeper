@@ -42,6 +42,10 @@ community puzzle catalog.
   configuration, sidecar reachability and corpus size, worker heartbeat and
   queue backlog, cached enrichment activity — plus a per-provider live
   check (the serper check spends one search credit, everything else is free)
+- MySpeedPuzzling import (settings page): link a personal access token and
+  bring your solve history in as completions — timed results tagged speed
+  (or competition/casual, your choice), untimed relax solves as casual,
+  puzzles matched into the community catalog, re-imports are no-ops
 
 **Completions and timing**
 - Log past completions with or without a time
@@ -146,6 +150,8 @@ All knobs live in `.env` (see `.env.example` for the full annotated list):
 | `LOOKUP_EANDB_KEY` | empty | Sidecar only: ean-db.com JWT; empty disables that upstream |
 | `LOOKUP_MSP_TOKEN` | empty | Sidecar only: myspeedpuzzling.com personal access token; empty disables that upstream |
 | `LOOKUP_SERPER_KEY` | empty | serper.dev API key (required for the `serper` provider) |
+| `MSP_BASE_URL` | `https://myspeedpuzzling.com` | MySpeedPuzzling import: their API base (sandbox for testing) |
+| `MSP_FIXTURE_ENABLED` | `false` | Serves a mock MySpeedPuzzling API for e2e/CI; never enable in production |
 | `LOOKUP_PORT` | `8010` | Sidecar only: host port |
 | `URL_LOOKUP_ALLOW_PRIVATE_TARGETS` | `false` | e2e/CI only: lets add-by-URL fetches reach private/container addresses |
 | `RECOMMENDATION_LLM_URL` | empty | OpenAI-compatible chat endpoint; empty disables narratives |

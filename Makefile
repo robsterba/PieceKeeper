@@ -49,6 +49,8 @@ e2e:
 	LOOKUP_PROVIDERS='["http"]' \
 	LOOKUP_HTTP_URL=http://lookup:8000/api/barcode \
 	LOOKUP_BOOTSTRAP_IMPORT=/app/fixtures/sample-corpus.tsv \
+	MSP_FIXTURE_ENABLED=true \
+	MSP_BASE_URL=http://api:8000/msp-fixture \
 	docker compose --profile lookup up -d --build --wait
 	cd e2e && npm install && npx playwright install chromium && npx playwright test
 

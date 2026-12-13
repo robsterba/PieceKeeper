@@ -4,6 +4,7 @@ import { ApiError } from "../api/client";
 import { downloadExport } from "../api/collection";
 import { HouseholdMembers } from "../components/HouseholdMembers";
 import { ImportPanel } from "../components/ImportPanel";
+import { MspPanel } from "../components/MspPanel";
 import { getQuickAddMode, setQuickAddMode, type QuickAddMode } from "../prefs";
 import { useTheme } from "../theme/ThemeContext";
 import { useAuth } from "../auth/AuthContext";
@@ -293,6 +294,7 @@ export function SettingsPage() {
       </div>
       <ProfileSection />
       <HouseholdSection />
+      <MspPanel />
       <QuickAddSection />
       <DataSection />
     </>

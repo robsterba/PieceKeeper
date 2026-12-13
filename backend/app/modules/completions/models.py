@@ -2,7 +2,17 @@ import uuid
 from datetime import date, datetime
 from typing import Final
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +36,10 @@ class Completion(Base):
             "mode IN ('casual', 'speed', 'competition')",
             name="ck_completion_mode",
         ),
+        # MySpeedPuzzling import (v0.15): one completion per imported result —
+        # re-running an import is a no-op. NULLs (manually logged completions)
+        # are unrestricted; Postgres treats them as distinct.
+        UniqueConstraint("user_id", "msp_time_id", name="uq_completion_user_msp_time"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -44,6 +58,9 @@ class Completion(Base):
     mode: Mapped[str] = mapped_column(String(16), nullable=False, default=MODE_CASUAL)
     group_size: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # MySpeedPuzzling import (v0.15): the result's time_id — the dedupe key
+    # that makes re-imports idempotent. NULL on every other completion.
+    msp_time_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     # untrusted users can reach the API — it disables the SSRF guard's
     # private-address rejection.
     url_lookup_allow_private_targets: bool = False
+    # MySpeedPuzzling import (settings page): their documented API base.
+    # Point it at https://sandbox.myspeedpuzzling.com for safe testing; the
+    # e2e stack points it at the fixture routes below instead.
+    msp_base_url: str = "https://myspeedpuzzling.com"
+    msp_timeout_seconds: float = 15.0
+    # Serves a mock MySpeedPuzzling API under /msp-fixture (fixed data, no
+    # secrets) for e2e/CI. Never enable it in production — it exists so the
+    # import journey is testable offline.
+    msp_fixture_enabled: bool = False
     # Narrative LLM (plan §12 Phase 5): any OpenAI-compatible chat endpoint —
     # local Ollama (RECOMMENDATION_LLM_URL=http://rxps:11434/v1) or a hosted
     # API. Empty URL = narratives disabled, zero impact on anything else.
