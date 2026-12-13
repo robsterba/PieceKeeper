@@ -339,3 +339,199 @@ async def test_http_provider_end_to_end_creates_a_hint(app, monkeypatch):
     async with get_session_factory()() as session:
         row = await session.get(BarcodeLookup, barcode)
     assert row is not None and row.found is True and row.provider == "http"
+
+
+# ---- The "serper" provider: search, then parse with the URL-ingest pipeline ----
+
+SERPER_BARCODE = "4001234567890"
+
+STORE_PAGE = """
+<html><head><title>The Bookshop 1000 Pieces - Puzzle Shop</title>
+<meta property="og:title" content="The Bookshop 1000 Piece Jigsaw Puzzle">
+<meta property="og:image" content="https://cdn.example.com/bookshop.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org",
+"@type":"Product","name":"The Bookshop 1000 Piece Jigsaw Puzzle",
+"brand":{"name":"Ravensburger"}}</script>
+</head><body></body></html>
+"""
+
+SERPER_HIT = {
+    "organic": [
+        {
+            "title": "The Bookshop 1000 Piece Jigsaw Puzzle",
+            "link": "https://www.puzzlewarehouse.com/p/bookshop/",
+        },
+        {"title": "Some blog post", "link": "https://blog.example.com/puzzle-review"},
+        {
+            "title": "The Bookshop - Puzzlemika",
+            "link": "https://trainer.puzzlemika.com/en/puzzle-base-ean/ravensburger/4001234567890",
+        },
+    ]
+}
+
+
+def _wire_serper(monkeypatch, key: str = "serper-key") -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "lookup_serper_key", key, raising=False)
+
+
+def _serper_transport(handler) -> httpx.MockTransport:
+    return httpx.MockTransport(handler)
+
+
+def _stub_fetch(monkeypatch, pages: dict[str, str]):
+    """Fake fetch_page keyed by URL: the value is the HTML ("" = miss)."""
+    from app.modules.url_ingest import service as url_ingest_service
+    from app.modules.url_ingest.service import FetchResult
+
+    async def fake_fetch(raw_url: str, **_kwargs: object) -> FetchResult:
+        html = pages.get(raw_url)
+        if html is None:
+            return FetchResult("blocked")
+        return FetchResult("ok", html=html, final_url=raw_url)
+
+    monkeypatch.setattr(url_ingest_service, "fetch_page", fake_fetch)
+
+
+async def test_serper_provider_searches_then_parses(monkeypatch):
+    _wire_serper(monkeypatch)
+    seen: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = str(request.url)
+        seen["key"] = request.headers.get("x-api-key", "")
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json=SERPER_HIT)
+
+    _stub_fetch(
+        monkeypatch,
+        {"https://www.puzzlewarehouse.com/p/bookshop/": STORE_PAGE},
+    )
+    from app.modules.catalog.providers import SerperLookupProvider
+
+    match = await SerperLookupProvider(transport=_serper_transport(handler)).lookup(SERPER_BARCODE)
+
+    assert seen["path"] == "https://google.serper.dev/search"
+    assert seen["key"] == "serper-key"
+    import json
+
+    assert json.loads(seen["body"]) == {"q": f'"{SERPER_BARCODE}" puzzle', "num": 10}
+    assert match is not None
+    assert match.brand == "Ravensburger"
+    assert "Bookshop" in match.title
+    assert match.piece_count == 1000
+    assert match.image_url == "https://cdn.example.com/bookshop.jpg"
+    assert match.confidence == 0.6
+
+
+async def test_serper_provider_skips_candidates_until_one_parses(monkeypatch):
+    _wire_serper(monkeypatch)
+    asked: list[str] = []
+
+    async def fake_fetch(raw_url: str, **_kwargs: object):
+        from app.modules.url_ingest.service import FetchResult
+
+        asked.append(raw_url)
+        # The first candidate is a bot wall, the second a junk page.
+        if raw_url.endswith("/bookshop/"):
+            return FetchResult("blocked")
+        if raw_url.startswith("https://blog."):
+            return FetchResult("ok", html="<html><body>just words</body></html>", final_url=raw_url)
+        return FetchResult("ok", html=STORE_PAGE, final_url=raw_url)
+
+    from app.modules.url_ingest import service as url_ingest_service
+
+    monkeypatch.setattr(url_ingest_service, "fetch_page", fake_fetch)
+    from app.modules.catalog.providers import SerperLookupProvider
+
+    match = await SerperLookupProvider(
+        transport=_serper_transport(lambda r: httpx.Response(200, json=SERPER_HIT))
+    ).lookup(SERPER_BARCODE)
+
+    assert match is not None
+    assert match.brand == "Ravensburger"
+    assert asked[-1].endswith(SERPER_BARCODE)  # the third candidate answered
+
+
+async def test_serper_provider_returns_none_when_nothing_parses(monkeypatch):
+    _wire_serper(monkeypatch)
+    _stub_fetch(monkeypatch, {})  # every fetch misses
+    from app.modules.catalog.providers import SerperLookupProvider
+
+    match = await SerperLookupProvider(
+        transport=_serper_transport(lambda r: httpx.Response(200, json={"organic": []}))
+    ).lookup(SERPER_BARCODE)
+    assert match is None
+
+    match = await SerperLookupProvider(
+        transport=_serper_transport(lambda r: httpx.Response(200, json=SERPER_HIT))
+    ).lookup(SERPER_BARCODE)
+    assert match is None
+
+
+async def test_serper_provider_rejects_hintless_products(monkeypatch):
+    """A parsed page without a piece count is not a puzzle answer."""
+    _wire_serper(monkeypatch)
+    page = '<html><head><script type="application/ld+json">'
+    page += '{"@type":"Product","name":"Cute Mug","brand":{"name":"Mug Co"}}</script>'
+    page += "</head><body></body></html>"
+    _stub_fetch(monkeypatch, {"https://shop.example.com/mug": page})
+    from app.modules.catalog.providers import SerperLookupProvider
+
+    body = {"organic": [{"title": "Cute Mug", "link": "https://shop.example.com/mug"}]}
+    match = await SerperLookupProvider(
+        transport=_serper_transport(lambda r: httpx.Response(200, json=body))
+    ).lookup(SERPER_BARCODE)
+    assert match is None
+
+
+async def test_serper_provider_raises_on_transport_trouble(monkeypatch):
+    """5xx from serper is a retryable condition: raise, miss for this scan."""
+    _wire_serper(monkeypatch)
+    from app.modules.catalog.providers import SerperLookupProvider
+
+    provider = SerperLookupProvider(transport=_serper_transport(lambda r: httpx.Response(503)))
+    with pytest.raises(httpx.HTTPStatusError):
+        await provider.lookup(SERPER_BARCODE)
+
+
+async def test_serper_provider_without_key_fails_fast(monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "lookup_serper_key", "", raising=False)
+    from app.modules.catalog.providers import SerperLookupProvider
+
+    with pytest.raises(RuntimeError, match="LOOKUP_SERPER_KEY"):
+        SerperLookupProvider()
+
+
+async def test_serper_provider_end_to_end_creates_a_hint(app, monkeypatch):
+    """The real adapter feeds the real enrichment path: a parsed store page
+    becomes an unverified catalog entry the next scan resolves locally."""
+    from app.core.db import get_session_factory
+    from app.modules.catalog.providers import SerperLookupProvider
+
+    _wire_serper(monkeypatch)
+    _stub_fetch(
+        monkeypatch,
+        {"https://www.puzzlewarehouse.com/p/bookshop/": STORE_PAGE},
+    )
+    provider = SerperLookupProvider(
+        transport=_serper_transport(lambda r: httpx.Response(200, json=SERPER_HIT))
+    )
+    async with get_session_factory()() as session:
+        await service.enrich_barcode(session, SERPER_BARCODE, [provider])
+
+    async with get_session_factory()() as session:
+        puzzle = (
+            await session.execute(select(Puzzle).where(Puzzle.barcode == SERPER_BARCODE))
+        ).scalar_one()
+        assert puzzle.source == "provider"
+        assert puzzle.brand == "Ravensburger"
+        assert "Bookshop" in puzzle.title
+        assert puzzle.piece_count == 1000
+        assert puzzle.verified is False
+    async with get_session_factory()() as session:
+        row = await session.get(BarcodeLookup, SERPER_BARCODE)
+    assert row is not None and row.found is True and row.provider == "serper"

@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     # "http" in lookup_providers without a URL fails fast at call time.
     lookup_http_url: str = ""
     lookup_http_timeout_seconds: float = 5.0
+    # The "serper" provider: a Google search for the barcode restricted to the
+    # open web, whose top product pages are then parsed with the add-by-URL
+    # pipeline. serper.dev key (free signup ~2,500 credits); listing "serper"
+    # in lookup_providers without a key fails fast at call time.
+    lookup_serper_key: str = ""
+    lookup_serper_timeout_seconds: float = 8.0
     # Add-by-URL fetches: e2e/CI fixture stacks set this so lookups can reach
     # the fixture store page inside the compose network. NEVER enable it where
     # untrusted users can reach the API — it disables the SSRF guard's

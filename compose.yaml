@@ -29,10 +29,12 @@ services:
       STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
       STORAGE_LOCAL_DIR: ${STORAGE_LOCAL_DIR:-/data/media}
       MEDIA_MAX_UPLOAD_BYTES: ${MEDIA_MAX_UPLOAD_BYTES:-15728640}
-      # Barcode lookup sidecar (compose profile "lookup"): the "http"
-      # provider asks LOOKUP_HTTP_URL. Empty by default — the sidecar is opt-in.
+      # Barcode lookup providers: "http" asks the lookup sidecar (compose
+      # profile "lookup") at LOOKUP_HTTP_URL; "serper" runs a Google search
+      # for the barcode through LOOKUP_SERPER_KEY. Both empty/off by default.
       LOOKUP_PROVIDERS: ${LOOKUP_PROVIDERS:-[]}
       LOOKUP_HTTP_URL: ${LOOKUP_HTTP_URL:-}
+      LOOKUP_SERPER_KEY: ${LOOKUP_SERPER_KEY:-}
       # Add-by-URL lookups: e2e/CI stacks set this true so the guard lets the
       # api fetch the fixture store page inside the compose network. Leave
       # false everywhere else — it disables the SSRF private-address check.
@@ -62,6 +64,7 @@ services:
       STORAGE_LOCAL_DIR: ${STORAGE_LOCAL_DIR:-/data/media}
       LOOKUP_PROVIDERS: ${LOOKUP_PROVIDERS:-[]}
       LOOKUP_HTTP_URL: ${LOOKUP_HTTP_URL:-}
+      LOOKUP_SERPER_KEY: ${LOOKUP_SERPER_KEY:-}
     volumes:
       - media-data:/data/media
     depends_on:

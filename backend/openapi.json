@@ -2803,7 +2803,7 @@
   },
   "info": {
     "title": "PieceKeeper API",
-    "version": "0.11.1"
+    "version": "0.11.2"
   },
   "openapi": "3.1.0",
   "paths": {
