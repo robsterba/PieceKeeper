@@ -38,6 +38,25 @@ class PuzzleOut(BaseModel):
     workspace_id: uuid.UUID | None
 
 
+class PuzzleSearchOut(BaseModel):
+    """Paginated catalog browse/search envelope (v0.11.0): the page plus the
+    total under the current filter, so the admin list can page through tens
+    of thousands of entries without fetching them all."""
+
+    items: list[PuzzleOut]
+    total: int
+
+
+class PuzzleCollectionOut(BaseModel):
+    """Which collections (workspaces) hold items for one catalog entry —
+    superuser catalog management (v0.11.0)."""
+
+    workspace_id: uuid.UUID
+    workspace_name: str
+    is_personal: bool
+    item_count: int
+
+
 class LookupOut(BaseModel):
     """Scan result (plan §6): a match, or not_found with a fast manual path.
 

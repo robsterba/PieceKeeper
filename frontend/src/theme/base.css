@@ -820,6 +820,56 @@ main {
 }
 .moderation-row:last-child { border-bottom: none; }
 .moderation-group { margin-bottom: 12px; }
+.moderation-entry { min-width: 0; }
+.moderation-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.moderation-collections {
+  padding: 6px 0 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+.moderation-collections h4 { margin: 2px 0 4px; }
+.moderation-collections ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+.catalog-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.catalog-controls input[type="search"] { flex: 1; min-width: 180px; }
+.catalog-count { margin: 0; }
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pagination-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+/* Admin area (v0.11.0): a density pass — the triage screens are working
+ * views, so padding trims ~40–50% against the app's default cards. */
+.admin-page .card { padding: 10px; }
+.admin-page .settings-section { gap: 5px; }
+.admin-page h1 { font-size: 1.25rem; margin: 0; }
+.admin-page h2 { font-size: 1.1rem; margin: 0 0 2px; }
+.admin-page h3 { font-size: 0.95rem; margin: 8px 0 3px; }
+.admin-page .form-hint { margin: 0; }
+.admin-page .admin-user-row { padding: 4px 10px; }
+.admin-page .feedback-entry { padding: 5px 10px; gap: 2px; }
+.admin-page .moderation-row { padding: 5px 0; }
+.admin-page .moderation-group { margin-bottom: 8px; }
+.admin-page .btn-small { padding: 0.2rem 0.5rem; font-size: 0.8rem; }
 
 /* Recommendations / Ideas (plan §12 Phase 5) */
 .narrative-card { margin-bottom: 16px; }
@@ -832,7 +882,15 @@ main {
   display: grid;
   gap: 12px;
 }
-.recommendation-card { padding: 14px 16px; }
+.recommendation-card {
+  padding: 14px 16px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.recommendation-media { width: 84px; flex: none; }
+.recommendation-media .item-card-image { border-radius: 6px; }
+.recommendation-body { flex: 1; min-width: 0; }
 .recommendation-head {
   display: flex;
   align-items: center;

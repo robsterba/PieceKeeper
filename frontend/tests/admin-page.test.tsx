@@ -25,7 +25,9 @@ vi.mock("../src/api/catalog", () => ({
   dismissFlag: vi.fn(),
   mergePuzzle: vi.fn(),
   resolveFlag: vi.fn(),
-  searchPuzzles: vi.fn().mockResolvedValue([]),
+  searchPuzzles: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+  confirmPuzzle: vi.fn(),
+  listPuzzleCollections: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("../src/api/workspaces", () => ({

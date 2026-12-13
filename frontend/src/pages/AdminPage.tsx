@@ -94,10 +94,11 @@ function AccountsSection() {
 }
 
 /** The admin area: accounts, catalog moderation, and feedback review — all
- * superuser-only (the nav link and the route guard enforce it too). */
+ * superuser-only (the nav link and the route guard enforce it too).
+ * v0.11.0: compact working density (see .admin-page in the theme). */
 export function AdminPage() {
   return (
-    <>
+    <div className="admin-page">
       <div className="card settings-section">
         <h1>Admin</h1>
         <p className="form-hint">
@@ -107,6 +108,6 @@ export function AdminPage() {
       <AccountsSection />
       <ModerationPanel />
       <FeedbackReview />
-    </>
+    </div>
   );
 }

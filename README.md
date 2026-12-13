@@ -32,8 +32,9 @@ community puzzle catalog.
 - Scan-to-verify: puzzlers converge on one verified catalog entry;
   unverified entries can be corrected by anyone, verified ones by flagging
 - Admin area (/admin): moderation (flag queue, duplicate merges, catalog
-  editing), one-tap verification of unverified entries, feedback review,
-  and account management with admin flagging
+  editing with an unverified-first triage queue, paging, in-place verify, and
+  per-entry collection usage), feedback review, and account management with
+  admin flagging
 
 **Completions and timing**
 - Log past completions with or without a time
@@ -74,8 +75,9 @@ community puzzle catalog.
   instance owner's review queue
 - Quick Add: one hub for add-by-URL and scan/UPC entry, with the panels
   chosen in Settings
-- Discover: ranked what-to-build-next from the wishlist and the shelf, with
-  an optional LLM-written narrative (any OpenAI-compatible endpoint)
+- Discover: ranked what-to-build-next from the wishlist and the shelf, led
+  by the box image, with an optional LLM-written narrative (any
+  OpenAI-compatible endpoint)
 - PWA: installable, offline add queue synced on reconnect, light/dark/AMOLED
   themes
 

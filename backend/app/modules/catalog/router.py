@@ -11,7 +11,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
@@ -26,8 +26,10 @@ from app.modules.catalog.schemas import (
     FlagOut,
     LookupOut,
     MergeIn,
+    PuzzleCollectionOut,
     PuzzleCorrectIn,
     PuzzleOut,
+    PuzzleSearchOut,
 )
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -39,37 +41,51 @@ media_router = APIRouter(tags=["catalog"])
 
 @router.get(
     "/puzzles",
-    response_model=list[PuzzleOut],
+    response_model=PuzzleSearchOut,
     summary="Search the puzzle catalog (title, brand, artist, or exact barcode); "
-    "an empty query lists the most recent entries",
+    "an empty query lists the most recent entries. Paginated with a total "
+    "under the current filter; verified=null means both.",
 )
 async def search_puzzles(
     q: str | None = None,
     barcode: str | None = None,
-    limit: int = Query(20, ge=1, le=50),
+    verified: bool | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_session),
-) -> list[PuzzleOut]:
-    stmt = select(Puzzle)
+) -> PuzzleSearchOut:
+    conditions = []
     if barcode:
-        stmt = stmt.where(Puzzle.barcode == service.normalize_barcode(barcode))
+        conditions.append(Puzzle.barcode == service.normalize_barcode(barcode))
     elif q:
         like = f"%{q.strip()}%"
-        stmt = stmt.where(
+        conditions.append(
             or_(
                 Puzzle.brand.ilike(like),
                 Puzzle.title.ilike(like),
                 Puzzle.artist.ilike(like),
             )
         )
+    # v0.11.0: the admin triage view defaults to unverified entries; the
+    # total answers "how many are left" without fetching every row.
+    if verified is not None:
+        conditions.append(Puzzle.verified == verified)
+    count_stmt = select(func.count()).select_from(Puzzle)
+    page_stmt = select(Puzzle)
+    if conditions:
+        count_stmt = count_stmt.where(*conditions)
+        page_stmt = page_stmt.where(*conditions)
+    total = (await session.execute(count_stmt)).scalar_one()
     # v0.2.0: no query = browse mode (recent first) so the catalog management
     # view has a default listing; search matches stay title-ordered.
     if q or barcode:
-        stmt = stmt.order_by(Puzzle.title.asc())
+        page_stmt = page_stmt.order_by(Puzzle.title.asc())
     else:
-        stmt = stmt.order_by(Puzzle.created_at.desc(), Puzzle.id.desc())
-    stmt = stmt.limit(limit)
-    return [PuzzleOut.model_validate(p) for p in (await session.execute(stmt)).scalars()]
+        page_stmt = page_stmt.order_by(Puzzle.created_at.desc(), Puzzle.id.desc())
+    page_stmt = page_stmt.limit(limit).offset(offset)
+    items = (await session.execute(page_stmt)).scalars().all()
+    return PuzzleSearchOut(items=[PuzzleOut.model_validate(p) for p in items], total=total)
 
 
 @router.get(
@@ -86,6 +102,50 @@ async def get_puzzle(
     if puzzle is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Puzzle not found")
     return PuzzleOut.model_validate(puzzle)
+
+
+@router.get(
+    "/puzzles/{puzzle_id}/collections",
+    response_model=list[PuzzleCollectionOut],
+    summary="Which collections (workspaces) hold items for one entry (superuser)",
+)
+async def puzzle_collections(
+    puzzle_id: uuid.UUID,
+    user: User = Depends(current_superuser),
+    session: AsyncSession = Depends(get_session),
+) -> list[PuzzleCollectionOut]:
+    """v0.11.0 catalog management: when an admin edits a shared entry it
+    helps to see the blast radius — every collection that references it and
+    how many items hang off it. Superuser-only: workspace names are other
+    users' data."""
+    from app.modules.collection.models import CollectionItem
+    from app.modules.workspace.models import Workspace
+
+    puzzle = await service.get_puzzle(session, puzzle_id)
+    if puzzle is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Puzzle not found")
+    stmt = (
+        select(
+            Workspace.id,
+            Workspace.name,
+            Workspace.is_personal,
+            func.count(CollectionItem.id),
+        )
+        .join(CollectionItem, CollectionItem.workspace_id == Workspace.id)
+        .where(CollectionItem.puzzle_id == puzzle_id)
+        .group_by(Workspace.id, Workspace.name, Workspace.is_personal)
+        .order_by(func.count(CollectionItem.id).desc(), Workspace.name.asc())
+    )
+    rows = (await session.execute(stmt)).all()
+    return [
+        PuzzleCollectionOut(
+            workspace_id=row[0],
+            workspace_name=row[1],
+            is_personal=row[2],
+            item_count=row[3],
+        )
+        for row in rows
+    ]
 
 
 @router.get(

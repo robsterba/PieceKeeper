@@ -2,29 +2,44 @@ import { useEffect, useState } from "react";
 
 import { ApiError } from "../api/client";
 import {
+  confirmPuzzle,
   dismissFlag,
   listDuplicates,
   listFlags,
+  listPuzzleCollections,
   mergePuzzle,
   searchPuzzles,
   type DuplicateGroupOut,
   type FlagListOut,
+  type PuzzleCollectionOut,
   type PuzzleOut,
+  type PuzzleSearchOut,
 } from "../api/catalog";
 import { PuzzleEditForm } from "./PuzzleEditForm";
 
+const PAGE_SIZE = 50;
+
 /** Superuser catalog moderation (plan §12 Phase 4): triage flags and merge
- * duplicate catalog entries. Rendered in Settings only for superusers.
- * v0.2.0: also the catalog management view — search any entry and edit it
- * (trusted fixes apply to every collection that references the puzzle). */
+ * duplicate catalog entries. v0.2.0 added the catalog management view.
+ * v0.11.0 scales it to tens of thousands of entries: the unverified queue
+ * is the default (that is the work), All + search reaches everything, pages
+ * of 50 keep the list scrollable, verify happens in place, and expanding a
+ * row shows the collections that reference it — the blast radius of an
+ * edit (trusted fixes apply to every collection that shares the puzzle). */
 export function ModerationPanel() {
   const [flags, setFlags] = useState<FlagListOut[] | null>(null);
   const [groups, setGroups] = useState<DuplicateGroupOut[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [entries, setEntries] = useState<PuzzleOut[] | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [page, setPage] = useState(0);
+  const [entries, setEntries] = useState<PuzzleSearchOut | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [collections, setCollections] = useState<
+    Record<string, PuzzleCollectionOut[]>
+  >({});
 
   async function load() {
     try {
@@ -42,18 +57,27 @@ export function ModerationPanel() {
     void load();
   }, []);
 
-  // Catalog browse: recent entries by default, filtered while typing.
+  // Any filter change returns to the first page.
+  useEffect(() => {
+    setPage(0);
+  }, [query, showAll]);
+
+  // Catalog browse: the unverified queue by default, filtered while typing.
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      void searchPuzzles(query)
+      void searchPuzzles(query, {
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+        verified: showAll ? undefined : false,
+      })
         .then((results) => {
           if (!cancelled) setEntries(results);
         })
         .catch((err) => {
           if (!cancelled) {
             setError(err instanceof ApiError ? err.detail : "Could not load the catalog");
-            setEntries([]);
+            setEntries({ items: [], total: 0 });
           }
         });
     }, 250);
@@ -61,7 +85,7 @@ export function ModerationPanel() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, showAll, page]);
 
   async function onDismiss(flagId: string) {
     setBusyId(flagId);
@@ -91,10 +115,65 @@ export function ModerationPanel() {
 
   function onEntrySaved(saved: PuzzleOut) {
     setEntries((current) =>
-      current ? current.map((p) => (p.id === saved.id ? saved : p)) : current,
+      current
+        ? {
+            ...current,
+            items: current.items.map((p) => (p.id === saved.id ? saved : p)),
+          }
+        : current,
     );
     setEditingId(null);
   }
+
+  async function onVerify(puzzle: PuzzleOut) {
+    setVerifyingId(puzzle.id);
+    setError(null);
+    try {
+      const updated = await confirmPuzzle(puzzle.id);
+      if (showAll) {
+        setEntries((current) =>
+          current
+            ? {
+                ...current,
+                items: current.items.map((p) => (p.id === updated.id ? updated : p)),
+              }
+            : current,
+        );
+      } else {
+        // The verified entry leaves the queue; the count follows it out.
+        setEditingId(null);
+        setEntries((current) =>
+          current
+            ? {
+                total: Math.max(0, current.total - 1),
+                items: current.items.filter((p) => p.id !== updated.id),
+              }
+            : current,
+        );
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Could not verify the entry");
+    } finally {
+      setVerifyingId(null);
+    }
+  }
+
+  function onToggleEdit(puzzle: PuzzleOut) {
+    const opening = editingId !== puzzle.id;
+    setEditingId(opening ? puzzle.id : null);
+    if (opening && !collections[puzzle.id]) {
+      listPuzzleCollections(puzzle.id)
+        .then((rows) =>
+          setCollections((current) => ({ ...current, [puzzle.id]: rows })),
+        )
+        .catch(() =>
+          setCollections((current) => ({ ...current, [puzzle.id]: [] })),
+        );
+    }
+  }
+
+  const firstShown = page * PAGE_SIZE + 1;
+  const lastShown = page * PAGE_SIZE + (entries?.items.length ?? 0);
 
   return (
     <div className="card settings-section" data-testid="moderation-panel">
@@ -168,28 +247,60 @@ export function ModerationPanel() {
           </div>
         ))
       )}
+
       <h3>Catalog entries</h3>
-      <p className="form-hint">
-        Search the shared catalog and edit any entry. A fix applies to every
-        puzzler who owns the puzzle — verified entries stay verified.
+      <div className="catalog-controls">
+        <div className="chip-row" role="group" aria-label="Catalog filter">
+          <button
+            type="button"
+            className="chip chip-toggle"
+            aria-pressed={!showAll}
+            onClick={() => setShowAll(false)}
+          >
+            Unverified
+          </button>
+          <button
+            type="button"
+            className="chip chip-toggle"
+            aria-pressed={showAll}
+            data-testid="filter-all"
+            onClick={() => setShowAll(true)}
+          >
+            All
+          </button>
+        </div>
+        <input
+          type="search"
+          placeholder="Search brand, title, or artist"
+          aria-label="Search catalog entries"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+      <p className="form-hint catalog-count">
+        {entries === null
+          ? "Loading…"
+          : `${entries.total.toLocaleString()} ${showAll ? "entries" : "unverified"}`}
       </p>
-      <input
-        type="search"
-        placeholder="Search brand, title, or artist (empty = recent)"
-        aria-label="Search catalog entries"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+
       {entries === null ? (
         <p className="muted">Loading…</p>
-      ) : entries.length === 0 ? (
-        <p className="muted">No catalog entries found.</p>
+      ) : entries.items.length === 0 ? (
+        <p className="muted">
+          {query.trim()
+            ? showAll
+              ? "No catalog entries found."
+              : "No unverified entries match."
+            : showAll
+              ? "No catalog entries yet."
+              : "No unverified entries — the triage queue is clear."}
+        </p>
       ) : (
         <ul className="moderation-list">
-          {entries.map((puzzle) => (
+          {entries.items.map((puzzle) => (
             <li key={puzzle.id}>
               <div className="moderation-row">
-                <div>
+                <div className="moderation-entry">
                   <strong>{puzzle.brand}</strong> — {puzzle.title} (
                   {puzzle.piece_count.toLocaleString()} pieces)
                   <div className="muted">
@@ -197,21 +308,79 @@ export function ModerationPanel() {
                     {puzzle.barcode ? ` · ${puzzle.barcode}` : ""}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-small"
-                  onClick={() => setEditingId(editingId === puzzle.id ? null : puzzle.id)}
-                >
-                  {editingId === puzzle.id ? "Close" : "Edit"}
-                </button>
+                <div className="moderation-actions">
+                  {puzzle.verified ? null : (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-small"
+                      onClick={() => void onVerify(puzzle)}
+                      disabled={verifyingId === puzzle.id}
+                    >
+                      {verifyingId === puzzle.id ? "Verifying…" : "Verify"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-small"
+                    onClick={() => onToggleEdit(puzzle)}
+                  >
+                    {editingId === puzzle.id ? "Close" : "Edit"}
+                  </button>
+                </div>
               </div>
               {editingId === puzzle.id ? (
-                <PuzzleEditForm puzzle={puzzle} onSaved={onEntrySaved} />
+                <>
+                  <PuzzleEditForm puzzle={puzzle} onSaved={onEntrySaved} />
+                  <div className="moderation-collections">
+                    <h4>In collections</h4>
+                    {collections[puzzle.id] === undefined ? (
+                      <p className="muted">Loading…</p>
+                    ) : collections[puzzle.id].length === 0 ? (
+                      <p className="muted">
+                        No collection holds this puzzle yet.
+                      </p>
+                    ) : (
+                      <ul>
+                        {collections[puzzle.id].map((row) => (
+                          <li key={row.workspace_id}>
+                            {row.workspace_name} · {row.item_count}{" "}
+                            {row.item_count === 1 ? "item" : "items"}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </>
               ) : null}
             </li>
           ))}
         </ul>
       )}
+
+      {entries && entries.total > PAGE_SIZE ? (
+        <div className="pagination-row">
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            disabled={page === 0}
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+          >
+            ‹ Prev
+          </button>
+          <span className="muted">
+            {firstShown.toLocaleString()}–{lastShown.toLocaleString()} of{" "}
+            {entries.total.toLocaleString()}
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            disabled={lastShown >= entries.total}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Next ›
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -345,7 +345,8 @@ async def test_catalog_search_and_get(api, solo):
         params={"barcode": barcode},
     )
     assert found.status_code == 200
-    assert [p["id"] for p in found.json()] == [item["puzzle"]["id"]]
+    assert [p["id"] for p in found.json()["items"]] == [item["puzzle"]["id"]]
+    assert found.json()["total"] == 1
 
     by_query = await api.get(
         "/api/v1/catalog/puzzles",
@@ -353,12 +354,12 @@ async def test_catalog_search_and_get(api, solo):
         params={"q": item["puzzle"]["title"]},
     )
     assert by_query.status_code == 200
-    assert item["puzzle"]["id"] in [p["id"] for p in by_query.json()]
+    assert item["puzzle"]["id"] in [p["id"] for p in by_query.json()["items"]]
 
     # v0.2.0: an empty query browses the most recent catalog entries.
     browse = await api.get("/api/v1/catalog/puzzles", headers=bearer(solo["tokens"]))
     assert browse.status_code == 200
-    assert item["puzzle"]["id"] in [p["id"] for p in browse.json()]
+    assert item["puzzle"]["id"] in [p["id"] for p in browse.json()["items"]]
 
     detail = await api.get(
         f"/api/v1/catalog/puzzles/{item['puzzle']['id']}",

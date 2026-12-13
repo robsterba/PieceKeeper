@@ -4,6 +4,8 @@ import { resizeImageFile } from "./photos";
 
 export type LookupOut = components["schemas"]["LookupOut"];
 export type PuzzleOut = components["schemas"]["PuzzleOut"];
+export type PuzzleSearchOut = components["schemas"]["PuzzleSearchOut"];
+export type PuzzleCollectionOut = components["schemas"]["PuzzleCollectionOut"];
 export type PuzzleCorrectIn = components["schemas"]["PuzzleCorrectIn"];
 export type FlagListOut = components["schemas"]["FlagListOut"];
 export type DuplicateGroupOut = components["schemas"]["DuplicateGroupOut"];
@@ -14,12 +16,29 @@ export async function lookupBarcode(barcode: string): Promise<LookupOut> {
   return apiJson<LookupOut>(`/api/v1/catalog/lookup?${query}`);
 }
 
-/** Catalog browse/search (v0.2.0 management): a query filters by brand, title,
- * or artist; an empty query lists the most recent entries. */
-export async function searchPuzzles(q?: string, limit = 50): Promise<PuzzleOut[]> {
-  const params = new URLSearchParams({ limit: String(limit) });
+/** Catalog browse/search (v0.11.0 admin management): paginated with a
+ * total under the current filter; `verified: false` is the triage queue,
+ * null means both. An empty query lists the most recent entries. */
+export async function searchPuzzles(
+  q?: string,
+  options?: { limit?: number; offset?: number; verified?: boolean },
+): Promise<PuzzleSearchOut> {
+  const params = new URLSearchParams({ limit: String(options?.limit ?? 50) });
+  if (options?.offset) params.set("offset", String(options.offset));
+  if (options?.verified !== undefined)
+    params.set("verified", String(options.verified));
   if (q?.trim()) params.set("q", q.trim());
-  return apiJson<PuzzleOut[]>(`/api/v1/catalog/puzzles?${params}`);
+  return apiJson<PuzzleSearchOut>(`/api/v1/catalog/puzzles?${params}`);
+}
+
+/** Which collections (workspaces) hold items for one catalog entry
+ * (v0.11.0, superuser-only catalog management). */
+export async function listPuzzleCollections(
+  puzzleId: string,
+): Promise<PuzzleCollectionOut[]> {
+  return apiJson<PuzzleCollectionOut[]>(
+    `/api/v1/catalog/puzzles/${puzzleId}/collections`,
+  );
 }
 
 /** Scan-to-confirm (plan §6 step 6): verify another puzzler's contribution. */

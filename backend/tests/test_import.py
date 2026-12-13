@@ -101,7 +101,7 @@ async def test_barcode_rows_reuse_catalog_entries(api, admin, importer):
     matches = await api.get(
         "/api/v1/catalog/puzzles", headers=bearer(importer["tokens"]), params={"barcode": barcode}
     )
-    assert len(matches.json()) == 1
+    assert len(matches.json()["items"]) == 1
 
 
 async def test_row_errors_are_reported_not_fatal(api, importer):

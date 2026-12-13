@@ -143,13 +143,26 @@ async def test_browse_lists_recent_entries_first(api, admin):
 
     browse = await api.get("/api/v1/catalog/puzzles", headers=bearer(owner["tokens"]))
     assert browse.status_code == 200
-    ids = [p["id"] for p in browse.json()]
+    ids = [p["id"] for p in browse.json()["items"]]
     assert ids[:3] == [third["id"], second["id"], first["id"]]
+    assert browse.json()["total"] >= 3
 
     capped = await api.get(
         "/api/v1/catalog/puzzles", headers=bearer(owner["tokens"]), params={"limit": 2}
     )
-    assert [p["id"] for p in capped.json()][:2] == [third["id"], second["id"]]
+    assert [p["id"] for p in capped.json()["items"]][:2] == [third["id"], second["id"]]
+
+    # v0.11.0: offset pages past the first rows; the total ignores paging.
+    # Earlier tests in this file also contribute entries, so the assertions
+    # stay relative to the browse listing rather than to fresh-only rows.
+    browse_ids = [p["id"] for p in browse.json()["items"]]
+    paged = await api.get(
+        "/api/v1/catalog/puzzles",
+        headers=bearer(owner["tokens"]),
+        params={"limit": 2, "offset": 2},
+    )
+    assert [p["id"] for p in paged.json()["items"]] == browse_ids[2:4]
+    assert paged.json()["total"] == capped.json()["total"]
 
     # A search still filters and stays title-ordered.
     search = await api.get(
@@ -158,4 +171,69 @@ async def test_browse_lists_recent_entries_first(api, admin):
         params={"q": first["title"]},
     )
     assert search.status_code == 200
-    assert first["id"] in [p["id"] for p in search.json()]
+    assert first["id"] in [p["id"] for p in search.json()["items"]]
+
+
+async def test_verified_filter_lists_only_unverified(api, admin):
+    """v0.11.0: the admin triage view defaults to the unverified queue."""
+    owner = await invited_user(api, admin, "mgmt6", PASSWORD)
+    pending = await _entry(api, owner)
+    settled = await _entry(api, owner)
+
+    confirmed = await api.post(
+        f"/api/v1/catalog/puzzles/{settled['id']}/confirm",
+        headers=bearer(admin["tokens"]),
+    )
+    assert confirmed.status_code == 200
+
+    queue = await api.get(
+        "/api/v1/catalog/puzzles",
+        headers=bearer(admin["tokens"]),
+        params={"verified": "false"},
+    )
+    assert queue.status_code == 200
+    ids = [p["id"] for p in queue.json()["items"]]
+    assert pending["id"] in ids
+    assert settled["id"] not in ids
+    assert queue.json()["total"] >= len(ids)  # total counts beyond the page
+
+    done = await api.get(
+        "/api/v1/catalog/puzzles",
+        headers=bearer(admin["tokens"]),
+        params={"verified": "true"},
+    )
+    done_ids = [p["id"] for p in done.json()["items"]]
+    assert settled["id"] in done_ids
+    assert pending["id"] not in done_ids
+
+    both = await api.get("/api/v1/catalog/puzzles", headers=bearer(admin["tokens"]))
+    assert both.json()["total"] >= queue.json()["total"] + done.json()["total"]
+
+
+async def test_puzzle_collections_lists_workspaces_superuser_only(api, admin):
+    """v0.11.0: which collections reference an entry — superuser-only."""
+    owner = await invited_user(api, admin, "mgmt7", PASSWORD)
+    entry = await _entry(api, owner)
+
+    # A regular owner cannot see other users' workspace data.
+    forbidden = await api.get(
+        f"/api/v1/catalog/puzzles/{entry['id']}/collections",
+        headers=bearer(owner["tokens"]),
+    )
+    assert forbidden.status_code == 403
+
+    collections = await api.get(
+        f"/api/v1/catalog/puzzles/{entry['id']}/collections",
+        headers=bearer(admin["tokens"]),
+    )
+    assert collections.status_code == 200
+    rows = collections.json()
+    assert len(rows) == 1
+    assert rows[0]["item_count"] == 1
+    assert rows[0]["is_personal"] is True
+
+    missing = await api.get(
+        f"/api/v1/catalog/puzzles/{uuid.uuid4()}/collections",
+        headers=bearer(admin["tokens"]),
+    )
+    assert missing.status_code == 404

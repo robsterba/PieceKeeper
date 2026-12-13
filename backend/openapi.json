@@ -1296,6 +1296,36 @@
         "title": "PhotoOut",
         "type": "object"
       },
+      "PuzzleCollectionOut": {
+        "description": "Which collections (workspaces) hold items for one catalog entry \u2014\nsuperuser catalog management (v0.11.0).",
+        "properties": {
+          "is_personal": {
+            "title": "Is Personal",
+            "type": "boolean"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          },
+          "workspace_name": {
+            "title": "Workspace Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "workspace_name",
+          "is_personal",
+          "item_count"
+        ],
+        "title": "PuzzleCollectionOut",
+        "type": "object"
+      },
       "PuzzleCorrectIn": {
         "description": "Correction fields for an unverified catalog entry (plan \u00a712).\n\nBarcode is deliberately absent: identity is a merge concern, not an edit.",
         "properties": {
@@ -1578,6 +1608,28 @@
           "workspace_id"
         ],
         "title": "PuzzleOut",
+        "type": "object"
+      },
+      "PuzzleSearchOut": {
+        "description": "Paginated catalog browse/search envelope (v0.11.0): the page plus the\ntotal under the current filter, so the admin list can page through tens\nof thousands of entries without fetching them all.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PuzzleOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PuzzleSearchOut",
         "type": "object"
       },
       "RecommendationOut": {
@@ -2751,7 +2803,7 @@
   },
   "info": {
     "title": "PieceKeeper API",
-    "version": "0.10.2"
+    "version": "0.11.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3213,13 +3265,40 @@
           },
           {
             "in": "query",
+            "name": "verified",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Verified"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
               "default": 20,
-              "maximum": 50,
+              "maximum": 100,
               "minimum": 1,
               "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
               "type": "integer"
             }
           }
@@ -3229,11 +3308,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PuzzleOut"
-                  },
-                  "title": "Response Search Puzzles Api V1 Catalog Puzzles Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/PuzzleSearchOut"
                 }
               }
             },
@@ -3255,7 +3330,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Search the puzzle catalog (title, brand, artist, or exact barcode); an empty query lists the most recent entries",
+        "summary": "Search the puzzle catalog (title, brand, artist, or exact barcode); an empty query lists the most recent entries. Paginated with a total under the current filter; verified=null means both.",
         "tags": [
           "catalog"
         ]
@@ -3361,6 +3436,59 @@
           }
         ],
         "summary": "Correct a catalog entry (unverified for everyone; any entry for superusers)",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/puzzles/{puzzle_id}/collections": {
+      "get": {
+        "description": "v0.11.0 catalog management: when an admin edits a shared entry it\nhelps to see the blast radius \u2014 every collection that references it and\nhow many items hang off it. Superuser-only: workspace names are other\nusers' data.",
+        "operationId": "puzzle_collections_api_v1_catalog_puzzles__puzzle_id__collections_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "puzzle_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Puzzle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PuzzleCollectionOut"
+                  },
+                  "title": "Response Puzzle Collections Api V1 Catalog Puzzles  Puzzle Id  Collections Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Which collections (workspaces) hold items for one entry (superuser)",
         "tags": [
           "catalog"
         ]

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -132,7 +132,7 @@ beforeEach(() => {
   vi.mocked(listCompletions).mockReset().mockResolvedValue([]);
   vi.mocked(confirmPuzzle).mockReset();
   vi.mocked(correctPuzzle).mockReset();
-  vi.mocked(searchPuzzles).mockReset().mockResolvedValue([]);
+  vi.mocked(searchPuzzles).mockReset().mockResolvedValue({ items: [], total: 0 });
   vi.mocked(uploadPuzzleImage).mockReset();
   vi.mocked(listFlags).mockReset().mockResolvedValue([]);
   vi.mocked(listDuplicates).mockReset().mockResolvedValue([]);
@@ -426,17 +426,24 @@ describe("ModerationPanel catalog entries", () => {
       piece_count: 1000,
       barcode: "841234567890",
     });
-    vi.mocked(searchPuzzles).mockResolvedValue([entry]);
+    vi.mocked(searchPuzzles).mockResolvedValue({ items: [entry], total: 1 });
     vi.mocked(correctPuzzle).mockResolvedValue(updated);
 
     renderPanel();
 
     expect(await screen.findByText(/Mouse Bookshop/)).toBeVisible();
-    expect(screen.getByText(/Unverified/)).toBeVisible();
-    expect(screen.getByText(/841234567890/)).toBeVisible();
+    const row = screen.getByText(/Mouse Bookshop/).closest("li") as HTMLElement;
+    expect(within(row).getByText(/Unverified/)).toBeVisible();
+    expect(within(row).getByText(/841234567890/)).toBeVisible();
 
     await userEvent.type(screen.getByLabelText("Search catalog entries"), "mous");
-    await waitFor(() => expect(searchPuzzles).toHaveBeenLastCalledWith("mous"));
+    await waitFor(() =>
+      expect(searchPuzzles).toHaveBeenLastCalledWith("mous", {
+        limit: 50,
+        offset: 0,
+        verified: false,
+      }),
+    );
 
     await userEvent.click(screen.getByRole("button", { name: "Edit" }));
     await userEvent.clear(screen.getByLabelText(/Pieces/));
@@ -456,10 +463,17 @@ describe("ModerationPanel catalog entries", () => {
   });
 
   it("shows the empty state when the catalog search finds nothing", async () => {
-    vi.mocked(searchPuzzles).mockResolvedValue([]);
+    vi.mocked(searchPuzzles).mockResolvedValue({ items: [], total: 0 });
 
     renderPanel();
 
-    expect(await screen.findByText(/No catalog entries found/)).toBeVisible();
+    // The default is the unverified queue, so an empty browse is a clear
+    // queue (v0.11.0); a search miss inside it says so instead.
+    expect(
+      await screen.findByText(/No unverified entries — the triage queue is clear/),
+    ).toBeVisible();
+
+    await userEvent.type(screen.getByLabelText("Search catalog entries"), "zzz");
+    expect(await screen.findByText(/No unverified entries match/)).toBeVisible();
   });
 });

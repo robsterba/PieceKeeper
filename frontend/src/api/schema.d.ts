@@ -185,7 +185,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search the puzzle catalog (title, brand, artist, or exact barcode); an empty query lists the most recent entries */
+        /** Search the puzzle catalog (title, brand, artist, or exact barcode); an empty query lists the most recent entries. Paginated with a total under the current filter; verified=null means both. */
         get: operations["search_puzzles_api_v1_catalog_puzzles_get"];
         put?: never;
         post?: never;
@@ -218,6 +218,29 @@ export interface paths {
          *     the entry stays verified.
          */
         patch: operations["correct_puzzle_api_v1_catalog_puzzles__puzzle_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/catalog/puzzles/{puzzle_id}/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which collections (workspaces) hold items for one entry (superuser)
+         * @description v0.11.0 catalog management: when an admin edits a shared entry it
+         *     helps to see the blast radius — every collection that references it and
+         *     how many items hang off it. Superuser-only: workspace names are other
+         *     users' data.
+         */
+        get: operations["puzzle_collections_api_v1_catalog_puzzles__puzzle_id__collections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/catalog/puzzles/{puzzle_id}/confirm": {
@@ -1536,6 +1559,24 @@ export interface components {
             width: number;
         };
         /**
+         * PuzzleCollectionOut
+         * @description Which collections (workspaces) hold items for one catalog entry —
+         *     superuser catalog management (v0.11.0).
+         */
+        PuzzleCollectionOut: {
+            /** Is Personal */
+            is_personal: boolean;
+            /** Item Count */
+            item_count: number;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+        };
+        /**
          * PuzzleCorrectIn
          * @description Correction fields for an unverified catalog entry (plan §12).
          *
@@ -1606,6 +1647,18 @@ export interface components {
             verified_by_user_id: string | null;
             /** Workspace Id */
             workspace_id: string | null;
+        };
+        /**
+         * PuzzleSearchOut
+         * @description Paginated catalog browse/search envelope (v0.11.0): the page plus the
+         *     total under the current filter, so the admin list can page through tens
+         *     of thousands of entries without fetching them all.
+         */
+        PuzzleSearchOut: {
+            /** Items */
+            items: components["schemas"]["PuzzleOut"][];
+            /** Total */
+            total: number;
         };
         /**
          * RecommendationOut
@@ -2454,7 +2507,9 @@ export interface operations {
             query?: {
                 q?: string | null;
                 barcode?: string | null;
+                verified?: boolean | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -2468,7 +2523,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PuzzleOut"][];
+                    "application/json": components["schemas"]["PuzzleSearchOut"];
                 };
             };
             /** @description Validation Error */
@@ -2535,6 +2590,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PuzzleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    puzzle_collections_api_v1_catalog_puzzles__puzzle_id__collections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                puzzle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PuzzleCollectionOut"][];
                 };
             };
             /** @description Validation Error */

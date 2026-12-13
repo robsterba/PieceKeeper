@@ -198,7 +198,10 @@ test.describe("v0.2.0 catalog management", () => {
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Moderation" })).toBeVisible();
 
-    // Find the entry and fix its piece count in place.
+    // Find the entry and fix its piece count in place. The catalog view
+    // defaults to the unverified triage queue (v0.11.0), so switch to All
+    // to reach this already-confirmed entry.
+    await page.getByTestId("filter-all").click();
     await page.getByLabel("Search catalog entries").fill(title);
     const row = page.locator("li").filter({ hasText: title });
     await expect(row).toBeVisible();
@@ -250,5 +253,37 @@ test.describe("v0.2.0 catalog management", () => {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     expect(removed.ok()).toBeTruthy();
+  });
+
+  test("the unverified queue verifies in place and shows an entry's collections", async ({
+    page,
+    request,
+  }) => {
+    // v0.11.0: catalog management defaults to the unverified triage queue
+    // with paging; verifying happens right in the row, and expanding an
+    // entry lists the collections that reference it.
+    const user = await inviteUser(request);
+    const title = marker("Gondola");
+    await addItem(request, user.accessToken, title, uniqueBarcode());
+
+    await loginViaUi(page, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    await page.goto("/admin");
+
+    // Default view: the unverified queue, not every entry.
+    const row = page.locator("li").filter({ hasText: title });
+    await expect(row).toBeVisible();
+    await expect(row.getByText("Unverified")).toBeVisible();
+
+    // One-tap verify: the entry flips and leaves the queue.
+    await row.getByRole("button", { name: "Verify" }).click();
+    await expect(row).toHaveCount(0);
+
+    // In All it shows as verified, and expanding it lists the collections
+    // that hold the puzzle — the blast radius of a trusted edit.
+    await page.getByTestId("filter-all").click();
+    const allRow = page.locator("li").filter({ hasText: title });
+    await expect(allRow.getByText("Verified")).toBeVisible();
+    await allRow.getByRole("button", { name: "Edit" }).click();
+    await expect(allRow.getByText(/1 item/)).toBeVisible();
   });
 });

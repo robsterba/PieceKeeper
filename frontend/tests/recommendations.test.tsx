@@ -35,7 +35,7 @@ function makeRecommendations(
           piece_count: 1000,
           artist: null,
           dimensions: null,
-          image_url: null,
+          image_url: "/api/v1/media/catalog/puzzle-1",
           source: "user",
           verified: false,
           verified_at: null,
@@ -96,6 +96,10 @@ describe("RecommendationsPage", () => {
     vi.mocked(listRecommendations).mockResolvedValue(makeRecommendations());
     renderPage(<RecommendationsPage />);
     expect(await screen.findByText("Sierra Spring")).toBeVisible();
+    // v0.11.0: the box image leads each card.
+    expect(
+      await screen.findByRole("img", { name: /Sierra Spring/ }),
+    ).toHaveAttribute("src", "/api/v1/media/catalog/puzzle-1");
     expect(screen.getByText("Pomegranate Artesa · 1,000 pieces")).toBeVisible();
     expect(screen.getByText("You have finished 3 Pomegranate Artesa puzzles")).toBeVisible();
     expect(screen.getByText("Wishlist")).toBeVisible();

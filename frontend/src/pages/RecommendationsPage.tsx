@@ -6,12 +6,13 @@ import {
   listRecommendations,
   type RecommendationsOut,
 } from "../api/recommendations";
+import { PuzzleImage } from "../components/PuzzleImage";
 import { StatusBadge } from "../components/StatusBadge";
 
 /** Phase 5 (plan §12), relaunched as Discover (v0.9.0): ranked
  * what-to-build-next suggestions plus the cached LLM narrative when one is
  * configured (absent by default — the heuristics are the product; the
- * narrative is a decoration). */
+ * narrative is a decoration). v0.11.0: each card leads with the box image. */
 export function RecommendationsPage() {
   const [data, setData] = useState<RecommendationsOut | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,17 +50,22 @@ export function RecommendationsPage() {
         <ul className="recommendation-list">
           {data.items.map((rec) => (
             <li key={rec.item_id} className="card recommendation-card">
-              <div className="recommendation-head">
-                <Link to={`/items/${rec.item_id}`} className="recommendation-title">
-                  {rec.puzzle.title}
-                </Link>
-                <StatusBadge status={rec.status} />
-                {rec.sponsored ? <span className="chip">Sponsored</span> : null}
+              <div className="recommendation-media">
+                <PuzzleImage puzzle={rec.puzzle} />
               </div>
-              <p className="item-card-meta">
-                {rec.puzzle.brand} · {rec.puzzle.piece_count.toLocaleString()} pieces
-              </p>
-              <p className="recommendation-reason">{rec.reason}</p>
+              <div className="recommendation-body">
+                <div className="recommendation-head">
+                  <Link to={`/items/${rec.item_id}`} className="recommendation-title">
+                    {rec.puzzle.title}
+                  </Link>
+                  <StatusBadge status={rec.status} />
+                  {rec.sponsored ? <span className="chip">Sponsored</span> : null}
+                </div>
+                <p className="item-card-meta">
+                  {rec.puzzle.brand} · {rec.puzzle.piece_count.toLocaleString()} pieces
+                </p>
+                <p className="recommendation-reason">{rec.reason}</p>
+              </div>
             </li>
           ))}
         </ul>
