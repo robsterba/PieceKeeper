@@ -84,6 +84,7 @@ services:
     environment:
       LOOKUP_DB_PATH: /data/lookup.db
       LOOKUP_UPCITEMDB_KEY: ${LOOKUP_UPCITEMDB_KEY:-}
+      LOOKUP_EANDB_KEY: ${LOOKUP_EANDB_KEY:-}
       # Boot-time import when the corpus is empty (e2e uses the shipped sample).
       LOOKUP_BOOTSTRAP_IMPORT: ${LOOKUP_BOOTSTRAP_IMPORT:-}
     volumes:

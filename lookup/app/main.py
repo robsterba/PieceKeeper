@@ -97,7 +97,7 @@ async def resolve(barcode: str) -> MatchOut | None:
         ):
             return None  # asked recently and nobody knew: keep the quota
 
-        async with httpx.AsyncClient(timeout=settings.upcitemdb_timeout_seconds) as client:
+        async with httpx.AsyncClient(timeout=settings.upstream_timeout_seconds) as client:
             answered = False  # any upstream that actually responded
             for upstream in upstreams:
                 try:

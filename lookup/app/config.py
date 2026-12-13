@@ -14,7 +14,11 @@ class Settings(BaseSettings):
     # UPCitemdb free tier (100 lookups/day). Empty key = upstream disabled;
     # the sidecar then serves corpus hits only.
     upcitemdb_key: str = ""
-    upcitemdb_timeout_seconds: float = 5.0
+    # ean-db.com product API: JWT bearer, 250 free lookups per account.
+    # Unlike UPCitemdb there is no keyless tier — empty key = not in the chain.
+    eandb_key: str = ""
+    # Shared timeout for every upstream in the chain.
+    upstream_timeout_seconds: float = 5.0
     # Negative-cache TTL: a barcode the upstreams could not answer is not
     # asked again for this many days (the free quota is precious).
     miss_ttl_days: int = 30

@@ -14,8 +14,9 @@ sidecar never talks to PieceKeeper's database.
 1. **Corpus hit** → answer instantly (no external call).
 2. **Recent miss** (inside the TTL) → 404 without asking upstream again —
    the free-tier quota is precious.
-3. **Upstreams in order** (UPCitemdb — keyless free tier, or a paid key) →
-   the first hit is inserted into the corpus and returned.
+3. **Upstreams in order** (UPCitemdb keyless first; EAN-DB second when a
+   JWT is configured) → the first hit is inserted into the corpus and
+   returned.
 4. **Upstreams answered but nobody knew** → the miss is recorded and 404
    returned. If every upstream failed (rate limit, network), nothing is
    recorded: the next scan asks again.
@@ -66,6 +67,7 @@ you ever want a generic barcode cache, and `--source` tags the rows for the
 | --- | --- | --- |
 | `LOOKUP_DB_PATH` | `/data/lookup.db` | SQLite file in the mounted volume |
 | `LOOKUP_UPCITEMDB_KEY` | empty | UPCitemdb is keyless by default: the EXPLORER tier needs no signup (~100 lookups/day, rate limited per IP). A paid DEV/PRO key only upgrades the quota |
+| `LOOKUP_EANDB_KEY` | empty | ean-db.com JWT (free account = 250 lookups). Set it and EAN-DB joins the chain behind UPCitemdb; empty = disabled |
 | `LOOKUP_MISS_TTL_DAYS` | `30` | How long an upstream miss is remembered before re-asking |
 | `LOOKUP_BOOTSTRAP_IMPORT` | empty | Import this TSV on boot when the corpus is empty (e2e uses the shipped sample) |
 | `LOOKUP_PORT` (compose) | `8010` | Host port for the sidecar |
