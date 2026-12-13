@@ -92,3 +92,57 @@ async def test_spa_static_files_falls_back_to_index(tmp_path):
     response = await files.get_response("index.html", scope)
     assert response.status_code == 200
     assert Path(response.path).name == "index.html"
+
+
+# ---- v0.12.1: the app shell and the service worker revalidate on every load ----
+
+
+def _spa(tmp_path, files: dict[str, str]) -> SPAStaticFiles:
+    for name, content in files.items():
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    return SPAStaticFiles(directory=str(tmp_path), html=True)
+
+
+def _scope(path: str) -> dict:
+    return {"type": "http", "method": "GET", "headers": [], "path": f"/{path}"}
+
+
+async def test_spa_shell_and_sw_revalidate_on_every_load(tmp_path):
+    files = _spa(
+        tmp_path,
+        {
+            "index.html": "<html>pk-shell</html>",
+            "sw.js": "self.addEventListener('install', () => {});",
+        },
+    )
+
+    # Every route that ends up serving the shell: the root, the file itself,
+    # and the history-mode fallback for a deep link like /admin.
+    for path in ("", "index.html", "admin"):
+        response = await files.get_response(path, _scope(path))
+        assert response.status_code == 200
+        assert response.headers["Cache-Control"] == "no-cache"
+
+    response = await files.get_response("sw.js", _scope("sw.js"))
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-cache"
+
+
+async def test_hashed_assets_keep_default_caching(tmp_path):
+    """Content-hashed assets change names with every build — they can stay
+    indefinitely cacheable, which is the whole point of the hash."""
+    files = _spa(
+        tmp_path,
+        {
+            "index.html": "<html>pk-shell</html>",
+            "assets/index-CaH4h3d.js": "console.log('pk')",
+            "icons/icon-192.png": "png",
+        },
+    )
+
+    for path in ("assets/index-CaH4h3d.js", "icons/icon-192.png"):
+        response = await files.get_response(path, _scope(path))
+        assert response.status_code == 200
+        assert "Cache-Control" not in response.headers
