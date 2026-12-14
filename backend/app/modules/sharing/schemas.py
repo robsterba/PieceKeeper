@@ -31,7 +31,7 @@ class SharedItemOut(BaseModel):
     """One collection entry as seen through a public share link.
 
     Deliberately excludes personal fields (notes, borrower, storage location,
-    missing pieces, difficulty): a shared collection shows what was puzzled,
+    missing pieces, ratings): a shared collection shows what was puzzled,
     not the household's private bookkeeping.
     """
 

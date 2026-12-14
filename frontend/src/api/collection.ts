@@ -11,6 +11,7 @@ export type CompletionCreate = components["schemas"]["CompletionCreate"];
 export type CompletionOut = components["schemas"]["CompletionOut"];
 export type StatsSummaryOut = components["schemas"]["StatsSummaryOut"];
 export type ImportReportOut = components["schemas"]["ImportReportOut"];
+export type RatingOut = components["schemas"]["RatingOut"];
 export type CompletionMode = components["schemas"]["CompletionCreate"]["mode"];
 
 export const ITEM_STATUSES = [
@@ -71,6 +72,12 @@ export async function addItem(body: ItemCreate): Promise<CollectionItemOut> {
 
 export async function updateItem(id: string, body: ItemUpdate): Promise<CollectionItemOut> {
   return apiJson<CollectionItemOut>(`/api/v1/collection/items/${id}`, jsonInit("PATCH", body));
+}
+
+/** Set or clear the member's own 1-5 rating (v0.16). Null clears. */
+export async function setRating(id: string, rating: number | null): Promise<number | null> {
+  const out = await apiJson<RatingOut>(`/api/v1/collection/items/${id}/rating`, jsonInit("PUT", { rating }));
+  return out.rating;
 }
 
 export async function deleteItem(id: string): Promise<void> {

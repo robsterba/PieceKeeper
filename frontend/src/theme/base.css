@@ -492,6 +492,30 @@ main {
 .detail-grid > div { display: flex; flex-direction: column; gap: 2px; }
 .detail-grid .muted { font-size: 0.75rem; }
 
+/* Personal rating stars (v0.16): your own 1-5 enjoyment, private per member. */
+.star-picker { display: flex; align-items: center; gap: 2px; min-height: 1.4rem; }
+.star {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.star:hover { color: var(--accent-hover); }
+.star-filled { color: var(--accent); }
+.star-clear {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-left: 6px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .completion-list { list-style: none; margin: 0; padding: 0; }
 .completion-row {
   display: flex;

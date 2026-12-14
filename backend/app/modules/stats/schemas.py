@@ -20,6 +20,9 @@ class StatsSummaryOut(BaseModel):
     total_active_seconds: int
     total_pieces: int
     pieces_per_minute: float
+    # v0.16: average of the member's 1-5 enjoyment ratings (None = nothing
+    # rated yet).
+    avg_rating: float | None = None
     by_bucket: list[BucketOut]
 
 

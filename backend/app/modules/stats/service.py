@@ -14,7 +14,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.models import Puzzle
-from app.modules.collection.models import CollectionItem
+from app.modules.collection.models import CollectionItem, ItemRating
 from app.modules.completions.models import (
     MODE_COMPETITION,
     MODE_SPEED,
@@ -170,11 +170,28 @@ async def summary_for_workspaces(
             pieces_per_minute=pieces_per_minute(seconds, timed_pieces),
         )
 
+    # Personal enjoyment rating (v0.16): the scoped member's average over the
+    # puzzles they rated in these workspaces. Only computed with an explicit
+    # member scope — an unscoped aggregate would silently mix members.
+    avg_rating = None
+    if completion_user_id is not None:
+        rating_stmt = (
+            select(func.avg(ItemRating.rating))
+            .join(CollectionItem, CollectionItem.id == ItemRating.item_id)
+            .where(
+                CollectionItem.workspace_id.in_(workspace_ids),
+                ItemRating.user_id == completion_user_id,
+            )
+        )
+        rated = (await session.execute(rating_stmt)).scalar()
+        avg_rating = round(float(rated), 2) if rated is not None else None
+
     return StatsSummaryOut(
         completions=total_completions,
         total_active_seconds=total_seconds,
         total_pieces=total_pieces,
         pieces_per_minute=pieces_per_minute(total_seconds, total_timed_pieces),
+        avg_rating=avg_rating,
         by_bucket=[
             by_bucket.get(
                 label,

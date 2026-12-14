@@ -20,6 +20,7 @@ export function LogCompletionPage() {
   const [mode, setMode] = useState<CompletionMode>("casual");
   const [groupSize, setGroupSize] = useState(1);
   const [notes, setNotes] = useState("");
+  const [rating, setRating] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -44,6 +45,7 @@ export function LogCompletionPage() {
         mode,
         group_size: groupSize,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
+        ...(rating ? { rating: Number(rating) } : {}),
       });
       navigate(`/items/${id}`);
     } catch (err) {
@@ -112,6 +114,17 @@ export function LogCompletionPage() {
               value={groupSize}
               onChange={(e) => setGroupSize(Number(e.target.value))}
             />
+          </label>
+          <label>
+            How much did you enjoy it?
+            <select value={rating} onChange={(e) => setRating(e.target.value)}>
+              <option value="">Skip</option>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  {["Not for me", "Meh", "Fine", "Really good", "Loved it"][n - 1]}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
         <label>

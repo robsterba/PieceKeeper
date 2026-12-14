@@ -12,7 +12,10 @@ community puzzle catalog.
 
 **Collection**
 - Statuses (unopened, in progress, completed, lent out, traded away,
-  wishlist), tags, storage locations, missing pieces, difficulty, notes
+  wishlist), tags, storage locations, missing pieces, notes
+- Personal 1-5 enjoyment ratings: your own star rating per puzzle, kept
+  private per member like solve times (rated on the item page or when
+  logging a completion; feeds the stats average and the Discover ranking)
 - Search, filter, and sort; card grid, minimized covers grid, and table
   views
 - Loans: who borrowed what, and for how long

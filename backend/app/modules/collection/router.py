@@ -29,6 +29,8 @@ from app.modules.collection.schemas import (
     ImportRowErrorOut,
     ItemCreate,
     ItemUpdate,
+    RatingOut,
+    RatingUpdate,
     TagOut,
 )
 from app.modules.completions import service as completions_service
@@ -50,7 +52,7 @@ EXPORT_FIELDS = [
     "status",
     "storage_location",
     "missing_pieces",
-    "difficulty_rating",
+    "your_rating",
     "borrower",
     "lent_out_at",
     "notes",
@@ -71,17 +73,20 @@ async def add_item(
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ) -> CollectionItemOut:
+    # Capture before any session work: a rollback mid-request (e.g. the
+    # barcode dedupe race) expires ORM instances, and a later user.id access
+    # would lazy-load outside async context.
+    user_id = user.id
     try:
         item, puzzle = await service.add_item(
             session,
-            user.id,
+            user_id,
             workspace_id=body.workspace_id,
             puzzle_id=body.puzzle_id,
             puzzle_fields=body.puzzle,
             status=body.status,
             storage_location=body.storage_location,
             missing_pieces=body.missing_pieces,
-            difficulty_rating=body.difficulty_rating,
             borrower=body.borrower,
             lent_out_at=body.lent_out_at,
             notes=body.notes,
@@ -91,7 +96,7 @@ async def add_item(
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, detail="Puzzle or workspace not found"
         ) from None
-    return await _item_out(session, item, puzzle)
+    return await _item_out(session, user_id, item, puzzle)
 
 
 @router.get(
@@ -129,6 +134,7 @@ async def list_items(
     tags = await service.tag_names_map(session, item_ids)
     counts = await completions_service.count_by_item(session, item_ids)
     household = await completions_service.household_summaries(session, item_ids)
+    ratings = await service.ratings_map(session, user.id, item_ids)
     return CollectionListOut(
         items=[
             _assemble(
@@ -137,6 +143,7 @@ async def list_items(
                 tags.get(item.id, []),
                 counts.get(item.id, 0),
                 household.get(item.id, []),
+                ratings.get(item.id),
             )
             for item, puzzle in pairs
         ],
@@ -158,7 +165,7 @@ async def get_item(
     if pair is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
     item, puzzle = pair
-    return await _item_out(session, item, puzzle)
+    return await _item_out(session, user.id, item, puzzle)
 
 
 @router.patch(
@@ -181,7 +188,7 @@ async def update_item(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="BORROWER_REQUIRED: lender name is required for lent_out status",
         ) from None
-    return await _item_out(session, item, puzzle)
+    return await _item_out(session, user.id, item, puzzle)
 
 
 @router.delete(
@@ -199,6 +206,26 @@ async def delete_item(
     except service.ItemNotFound:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found") from None
     return None
+
+
+@router.put(
+    "/items/{item_id}/rating",
+    response_model=RatingOut,
+    summary="Set or clear the current member's enjoyment rating for a puzzle (1-5)",
+)
+async def set_item_rating(
+    item_id: uuid.UUID,
+    body: RatingUpdate,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> RatingOut:
+    """v0.16 personal rating. Per-member private: only ever the requester's
+    own rating — nothing about other members is read or written here."""
+    try:
+        rating = await service.set_rating(session, user.id, item_id, body.rating)
+    except service.ItemNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found") from None
+    return RatingOut(rating=rating)
 
 
 @router.get(
@@ -257,6 +284,7 @@ def _assemble(
     tag_names: list[str],
     completions_count: int,
     household: list[MemberCompletionOut] | None = None,
+    your_rating: int | None = None,
 ) -> CollectionItemOut:
     return CollectionItemOut(
         id=item.id,
@@ -264,7 +292,7 @@ def _assemble(
         status=item.status,
         storage_location=item.storage_location,
         missing_pieces=item.missing_pieces,
-        difficulty_rating=item.difficulty_rating,
+        your_rating=your_rating,
         borrower=item.borrower,
         lent_out_at=item.lent_out_at,
         notes=item.notes,
@@ -277,16 +305,20 @@ def _assemble(
     )
 
 
-async def _item_out(session: AsyncSession, item: CollectionItem, puzzle) -> CollectionItemOut:
+async def _item_out(
+    session: AsyncSession, user_id: uuid.UUID, item: CollectionItem, puzzle
+) -> CollectionItemOut:
     tags = await service.tag_names_map(session, [item.id])
     counts = await completions_service.count_by_item(session, [item.id])
     household = await completions_service.household_summaries(session, [item.id])
+    ratings = await service.ratings_map(session, user_id, [item.id])
     return _assemble(
         item,
         puzzle,
         tags.get(item.id, []),
         counts.get(item.id, 0),
         household.get(item.id, []),
+        ratings.get(item.id),
     )
 
 

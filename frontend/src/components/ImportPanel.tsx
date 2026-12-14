@@ -5,9 +5,9 @@ import { importCollectionCsv, type ImportReportOut } from "../api/collection";
 
 const TEMPLATE =
   "brand,title,piece_count,barcode,artist,dimensions,image_url," +
-  "status,storage_location,missing_pieces,difficulty_rating," +
+  "status,storage_location,missing_pieces,your_rating," +
   "borrower,lent_out_at,notes,tags\n" +
-  "Ravensburger,Blossom Bounty,1000,4001234567890,,,,completed,Shelf 1,0,,,Favorite,flowers; spring\n";
+  "Ravensburger,Blossom Bounty,1000,4001234567890,,,,completed,Shelf 1,0,4,,,Favorite,flowers; spring\n";
 
 /** CSV import panel (v0.4.0): one file in, a row-by-row report out. Rows land
  * in the personal workspace through the add pipeline, so barcodes reuse

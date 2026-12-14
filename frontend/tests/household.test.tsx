@@ -122,7 +122,7 @@ function makeItem(overrides: Partial<CollectionItemOut> = {}): CollectionItemOut
     borrower: null,
     storage_location: null,
     missing_pieces: 0,
-    difficulty_rating: null,
+    your_rating: null,
     lent_out_at: null,
     notes: null,
     created_at: "2026-12-01T10:00:00Z",

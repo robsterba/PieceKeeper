@@ -23,7 +23,6 @@ const EMPTY = {
   image_url: "",
   status: "unopened" as ItemStatus,
   storage_location: "",
-  difficulty_rating: "",
   missing_pieces: "0",
   notes: "",
   tags: "",
@@ -181,7 +180,6 @@ export function AddItemPage() {
       missing_pieces: Number(form.missing_pieces || 0),
       tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
       ...(form.storage_location.trim() ? { storage_location: form.storage_location.trim() } : {}),
-      ...(form.difficulty_rating ? { difficulty_rating: Number(form.difficulty_rating) } : {}),
       ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
       ...(form.status === "lent_out" && form.borrower.trim()
         ? { borrower: form.borrower.trim() }
@@ -355,20 +353,6 @@ export function AddItemPage() {
           </label>
         ) : null}
         <div className="form-row">
-          <label>
-            Difficulty (1-5)
-            <select
-              value={form.difficulty_rating}
-              onChange={(e) => set("difficulty_rating", e.target.value)}
-            >
-              <option value="">-</option>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
           <label>
             Missing pieces
             <input

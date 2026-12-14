@@ -17,7 +17,6 @@ class ItemCreate(BaseModel):
     status: str = "unopened"
     storage_location: str | None = Field(default=None, max_length=200)
     missing_pieces: int = Field(default=0, ge=0)
-    difficulty_rating: int | None = Field(default=None, ge=1, le=5)
     borrower: str | None = Field(default=None, max_length=200)
     lent_out_at: date | None = None
     notes: str | None = None
@@ -38,7 +37,6 @@ class ItemUpdate(BaseModel):
     status: str | None = None
     storage_location: str | None = Field(default=None, max_length=200)
     missing_pieces: int | None = Field(default=None, ge=0)
-    difficulty_rating: int | None = Field(default=None, ge=1, le=5)
     borrower: str | None = Field(default=None, max_length=200)
     lent_out_at: date | None = None
     notes: str | None = None
@@ -59,7 +57,10 @@ class CollectionItemOut(BaseModel):
     status: str
     storage_location: str | None
     missing_pieces: int
-    difficulty_rating: int | None
+    # Personal enjoyment rating (v0.16): the requesting user's own 1-5 rating
+    # for this puzzle. Per-member private — another member's rating never
+    # rides along here.
+    your_rating: int | None = None
     borrower: str | None
     lent_out_at: date | None
     notes: str | None
@@ -76,6 +77,19 @@ class CollectionItemOut(BaseModel):
 class CollectionListOut(BaseModel):
     items: list[CollectionItemOut]
     total: int
+
+
+class RatingUpdate(BaseModel):
+    """Set or clear the current member's rating for one puzzle.
+
+    rating=None clears it; 1-5 replaces any earlier opinion (latest wins).
+    """
+
+    rating: int | None = Field(default=None, ge=1, le=5)
+
+
+class RatingOut(BaseModel):
+    rating: int | None
 
 
 class TagOut(BaseModel):

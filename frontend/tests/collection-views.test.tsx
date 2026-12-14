@@ -30,7 +30,7 @@ function makeItem(
     status: "unopened",
     storage_location: null,
     missing_pieces: 0,
-    difficulty_rating: null,
+    your_rating: null,
     borrower: null,
     lent_out_at: null,
     notes: null,

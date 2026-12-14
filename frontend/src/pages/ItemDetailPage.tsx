@@ -13,6 +13,7 @@ import {
   formatDuration,
   getItem,
   listCompletions,
+  setRating,
   updateItem,
   type CollectionItemOut,
   type CompletionOut,
@@ -142,6 +143,21 @@ export function ItemDetailPage() {
     navigate("/");
   }
 
+  // Personal rating (v0.16): your own 1-5 enjoyment of the puzzle, kept
+  // private per member like times. Optimistic set/clear, reload on failure.
+  async function onRate(next: number | null) {
+    if (!item) return;
+    const prior = item.your_rating;
+    if (next === prior) return;
+    setItem({ ...item, your_rating: next });
+    try {
+      await setRating(item.id, next);
+    } catch (err) {
+      setItem({ ...item, your_rating: prior });
+      setStatusError(err instanceof ApiError ? err.detail : "Could not save the rating");
+    }
+  }
+
   async function onDeleteCompletion(completionId: string) {
     await deleteCompletion(completionId);
     void reload();
@@ -198,9 +214,27 @@ export function ItemDetailPage() {
           {item.puzzle.barcode ? (
             <div><span className="muted">Barcode</span><span>{item.puzzle.barcode}</span></div>
           ) : null}
-          {item.difficulty_rating ? (
-            <div><span className="muted">Difficulty</span><span>{item.difficulty_rating}/5</span></div>
-          ) : null}
+          <div className="detail-rating">
+            <span className="muted">Your rating</span>
+            <div className="star-picker" role="group" aria-label="Your rating of this puzzle">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={n <= (item.your_rating ?? 0) ? "star star-filled" : "star"}
+                  aria-label={`${n} of 5`}
+                  onClick={() => void onRate(n)}
+                >
+                  ★
+                </button>
+              ))}
+              {item.your_rating ? (
+                <button type="button" className="star-clear" onClick={() => void onRate(null)}>
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          </div>
           {item.missing_pieces > 0 ? (
             <div><span className="muted">Missing pieces</span><span>{item.missing_pieces}</span></div>
           ) : null}

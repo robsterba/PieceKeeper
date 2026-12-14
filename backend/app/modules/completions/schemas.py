@@ -18,6 +18,10 @@ class CompletionCreate(BaseModel):
     mode: CompletionMode = "casual"
     group_size: int = Field(default=1, ge=1, le=100)
     notes: str | None = None
+    # v0.16: optional enjoyment rating captured at completion time. Stored as
+    # the member's personal rating for the puzzle (latest opinion wins), not
+    # as a property of this completion row.
+    rating: int | None = Field(default=None, ge=1, le=5)
 
 
 class CompletionOut(BaseModel):

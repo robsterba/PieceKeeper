@@ -127,7 +127,7 @@ async def test_public_collection_share_hides_private_fields(api, admin):
         assert "storage_location" not in item
         assert "lent_out_at" not in item
         assert "missing_pieces" not in item
-        assert "difficulty_rating" not in item
+        assert "your_rating" not in item  # v0.16: ratings are per-member private
 
     # The owner's own view still has the private fields (contrast above).
     mine = await api.get("/api/v1/collection/items", headers=bearer(owner["tokens"]))

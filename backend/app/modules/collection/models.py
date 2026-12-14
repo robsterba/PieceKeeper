@@ -66,6 +66,8 @@ class CollectionItem(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=STATUS_UNOPENED)
     storage_location: Mapped[str | None] = mapped_column(String(200), nullable=True)
     missing_pieces: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Retired (v0.16): replaced by per-member ItemRating rows. The column
+    # stays (hidden, unused by the app) so historic data is never lost.
     difficulty_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     borrower: Mapped[str | None] = mapped_column(String(200), nullable=True)
     lent_out_at: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -108,4 +110,35 @@ class TagLink(Base):
     )
     item_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("collection_item.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class ItemRating(Base):
+    """One member's enjoyment rating of a puzzle (v0.16).
+
+    Private per member — the household analog of completion times: the
+    shared catalog shows what was puzzled, ratings stay personal unless a
+    future opt-in says otherwise. Upsert by (user_id, item_id): the latest
+    opinion wins.
+    """
+
+    __tablename__ = "item_rating"
+    __table_args__ = (
+        UniqueConstraint("user_id", "item_id", name="uq_item_rating_user_item"),
+        CheckConstraint("rating BETWEEN 1 AND 5", name="ck_item_rating_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    item_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("collection_item.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+    )
+    rating: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

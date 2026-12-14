@@ -78,6 +78,10 @@ async def log_completion(
         notes=data.notes,
     )
     session.add(completion)
+    # Optional rating (v0.16): stored as the member's personal rating for the
+    # puzzle, upserted through the collection module's interface.
+    if data.rating is not None:
+        await collection_service.set_rating(session, user_id, data.item_id, data.rating)
     await session.commit()
 
     await bus.publish(

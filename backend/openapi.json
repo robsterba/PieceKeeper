@@ -164,17 +164,6 @@
             "title": "Created At",
             "type": "string"
           },
-          "difficulty_rating": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Difficulty Rating"
-          },
           "household": {
             "default": [],
             "items": {
@@ -250,6 +239,17 @@
             "format": "uuid",
             "title": "Workspace Id",
             "type": "string"
+          },
+          "your_rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Your Rating"
           }
         },
         "required": [
@@ -258,7 +258,6 @@
           "status",
           "storage_location",
           "missing_pieces",
-          "difficulty_rating",
           "borrower",
           "lent_out_at",
           "notes",
@@ -337,6 +336,19 @@
               }
             ],
             "title": "Notes"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
           }
         },
         "required": [
@@ -948,19 +960,6 @@
             ],
             "title": "Borrower"
           },
-          "difficulty_rating": {
-            "anyOf": [
-              {
-                "maximum": 5.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Difficulty Rating"
-          },
           "lent_out_at": {
             "anyOf": [
               {
@@ -1066,19 +1065,6 @@
               }
             ],
             "title": "Borrower"
-          },
-          "difficulty_rating": {
-            "anyOf": [
-              {
-                "maximum": 5.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Difficulty Rating"
           },
           "lent_out_at": {
             "anyOf": [
@@ -2164,6 +2150,46 @@
         "title": "PuzzleSearchOut",
         "type": "object"
       },
+      "RatingOut": {
+        "properties": {
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "required": [
+          "rating"
+        ],
+        "title": "RatingOut",
+        "type": "object"
+      },
+      "RatingUpdate": {
+        "description": "Set or clear the current member's rating for one puzzle.\n\nrating=None clears it; 1-5 replaces any earlier opinion (latest wins).",
+        "properties": {
+          "rating": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "title": "RatingUpdate",
+        "type": "object"
+      },
       "RecommendationOut": {
         "description": "One ranked what-to-build-next suggestion.\n\nThe ``sponsored`` (default false) and ``source`` fields are the \u00a714\nmonetization hooks: a future sponsored slot is a ranking/config change,\nnever a contract break for existing clients.",
         "properties": {
@@ -2352,7 +2378,7 @@
         "type": "object"
       },
       "SharedItemOut": {
-        "description": "One collection entry as seen through a public share link.\n\nDeliberately excludes personal fields (notes, borrower, storage location,\nmissing pieces, difficulty): a shared collection shows what was puzzled,\nnot the household's private bookkeeping.",
+        "description": "One collection entry as seen through a public share link.\n\nDeliberately excludes personal fields (notes, borrower, storage location,\nmissing pieces, ratings): a shared collection shows what was puzzled,\nnot the household's private bookkeeping.",
         "properties": {
           "completions_count": {
             "title": "Completions Count",
@@ -2783,6 +2809,17 @@
       },
       "StatsSummaryOut": {
         "properties": {
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating"
+          },
           "by_bucket": {
             "items": {
               "$ref": "#/components/schemas/BucketOut"
@@ -3531,7 +3568,7 @@
   },
   "info": {
     "title": "PieceKeeper API",
-    "version": "0.15.1"
+    "version": "0.16.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5011,6 +5048,65 @@
           }
         ],
         "summary": "Update a collection item (status, location, notes, tags, ...)",
+        "tags": [
+          "collection"
+        ]
+      }
+    },
+    "/api/v1/collection/items/{item_id}/rating": {
+      "put": {
+        "description": "v0.16 personal rating. Per-member private: only ever the requester's\nown rating \u2014 nothing about other members is read or written here.",
+        "operationId": "set_item_rating_api_v1_collection_items__item_id__rating_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RatingUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set or clear the current member's enjoyment rating for a puzzle (1-5)",
         "tags": [
           "collection"
         ]

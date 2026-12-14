@@ -76,7 +76,7 @@ function makeItem(puzzle: PuzzleOut): CollectionItemOut {
     household: [],
     created_at: "2025-12-01T10:00:00Z",
     updated_at: "2025-12-01T10:00:00Z",
-    difficulty_rating: null,
+    your_rating: null,
     lent_out_at: null,
     missing_pieces: 0,
     notes: null,

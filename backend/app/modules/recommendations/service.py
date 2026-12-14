@@ -17,13 +17,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import bus
 from app.modules.catalog.models import Puzzle
 from app.modules.catalog.schemas import PuzzleOut
-from app.modules.collection.models import STATUS_UNOPENED, STATUS_WISHLIST, CollectionItem
+from app.modules.collection.models import (
+    STATUS_UNOPENED,
+    STATUS_WISHLIST,
+    CollectionItem,
+    ItemRating,
+)
 from app.modules.completions.models import Completion
 from app.modules.recommendations.models import RecommendationNarrative
 from app.modules.recommendations.providers import NarrativeProvider
@@ -42,7 +47,7 @@ W_BRAND = 3.0  # share of your completions with this brand
 W_STREAK = 1.0  # your most recent finish was this brand
 W_ARTIST = 2.0  # share of your completions with this artist
 W_PIECES = 2.0  # closeness of piece count to your median
-W_DIFFICULTY = 1.0  # closeness of difficulty to your average rating
+W_JOY = 1.0  # how highly you rate the candidate brand's puzzles
 W_WISHLIST = 0.5  # you explicitly wished for it
 
 HISTORY_CAP = 200  # recent completions feeding the profile
@@ -56,7 +61,9 @@ class HistoryRow:
     brand: str
     artist: str | None
     piece_count: int
-    difficulty_rating: int | None
+    # v0.16: the enjoyment rating the completing member gave this puzzle
+    # (None when unrated). Per-member, matched through the completion's user.
+    rating: int | None
     finished_at: datetime
     completion_id: uuid.UUID
 
@@ -68,7 +75,6 @@ class Candidate:
     item_id: uuid.UUID
     status: str
     puzzle: PuzzleOut
-    difficulty_rating: int | None
     created_at: datetime
 
 
@@ -77,7 +83,10 @@ class TasteProfile:
     brand_counts: Counter[str]
     artist_counts: Counter[str]
     piece_counts: tuple[int, ...]
-    difficulty_ratings: tuple[int, ...]
+    # v0.16: brand -> the 1-5 ratings its completed puzzles earned. Feeds the
+    # brand-joy signal ("you rate this brand highly") that replaced the old
+    # difficulty-closeness signal.
+    brand_ratings: dict[str, tuple[int, ...]]
     last_brand: str | None
     completions: int
 
@@ -87,11 +96,13 @@ class TasteProfile:
             return None
         return int(statistics.median(self.piece_counts))
 
-    @property
-    def avg_difficulty(self) -> float | None:
-        if not self.difficulty_ratings:
+    def brand_joy(self, brand: str) -> float | None:
+        """Average rating for a brand once you've rated at least two of its
+        puzzles — one rating is an anecdote, two starts being a taste."""
+        ratings = self.brand_ratings.get(brand)
+        if not ratings or len(ratings) < 2:
             return None
-        return sum(self.difficulty_ratings) / len(self.difficulty_ratings)
+        return sum(ratings) / len(ratings)
 
 
 @dataclass(frozen=True)
@@ -111,13 +122,16 @@ def build_profile(rows: list[HistoryRow]) -> TasteProfile:
         for row in rows
         if row.artist  # skip anonymous artists
     )
+    brand_ratings: dict[str, tuple[int, ...]] = {}
+    for row in rows:
+        if row.rating is not None:
+            brand_ratings.setdefault(row.brand, ())
+            brand_ratings[row.brand] = (*brand_ratings[row.brand], row.rating)
     return TasteProfile(
         brand_counts=brand_counts,
         artist_counts=artist_counts,
         piece_counts=tuple(row.piece_count for row in rows),
-        difficulty_ratings=tuple(
-            row.difficulty_rating for row in rows if row.difficulty_rating is not None
-        ),
+        brand_ratings=brand_ratings,
         last_brand=rows[0].brand if rows else None,
         completions=len(rows),
     )
@@ -149,13 +163,13 @@ def _signals(profile: TasteProfile, candidate: Candidate) -> list[tuple[float, s
         if contribution > 0:
             signals.append((contribution, "pieces"))
 
-    avg_difficulty = profile.avg_difficulty
-    if avg_difficulty is not None and candidate.difficulty_rating is not None:
-        contribution = (
-            1.0 - min(1.0, abs(candidate.difficulty_rating - avg_difficulty) / 4.0)
-        ) * W_DIFFICULTY
+    # Brand-joy (v0.16): a brand whose puzzles you consistently rate above
+    # the midpoint gets a proportional boost (3.5 -> 0.25, 5.0 -> 1.0).
+    brand_joy = profile.brand_joy(brand)
+    if brand_joy is not None and brand_joy > 3.0:
+        contribution = (brand_joy - 3.0) / 2.0 * W_JOY
         if contribution > 0:
-            signals.append((contribution, "difficulty"))
+            signals.append((contribution, "joy"))
 
     if candidate.status == STATUS_WISHLIST:
         signals.append((W_WISHLIST, "wishlist"))
@@ -179,8 +193,8 @@ def _reason(profile: TasteProfile, candidate: Candidate, signals: list[tuple[flo
             lines.append(f"you've enjoyed {candidate.puzzle.artist} puzzles before")
         elif key == "pieces" and profile.median_pieces:
             lines.append(f"it matches your usual {bucket_label(profile.median_pieces)} range")
-        elif key == "difficulty":
-            lines.append("it matches the difficulty you tend to rate")
+        elif key == "joy":
+            lines.append(f"you rate {brand} puzzles highly")
         elif key == "wishlist":
             lines.append("it's already on your wishlist")
     text = "; ".join(lines)
@@ -220,12 +234,21 @@ async def _history_rows(session: AsyncSession, workspace_ids: list[uuid.UUID]) -
             Puzzle.brand,
             Puzzle.artist,
             Puzzle.piece_count,
-            CollectionItem.difficulty_rating,
+            ItemRating.rating,
             Completion.finished_at,
             Completion.id,
         )
         .join(CollectionItem, CollectionItem.id == Completion.item_id)
         .join(Puzzle, Puzzle.id == CollectionItem.puzzle_id)
+        # The rating belongs to whoever finished the puzzle — per-member rows
+        # joined through the completion's own user.
+        .outerjoin(
+            ItemRating,
+            and_(
+                ItemRating.item_id == Completion.item_id,
+                ItemRating.user_id == Completion.user_id,
+            ),
+        )
         .where(CollectionItem.workspace_id.in_(workspace_ids))
         .order_by(Completion.finished_at.desc(), Completion.id.desc())
         .limit(HISTORY_CAP)
@@ -235,11 +258,11 @@ async def _history_rows(session: AsyncSession, workspace_ids: list[uuid.UUID]) -
             brand=brand,
             artist=artist,
             piece_count=piece_count,
-            difficulty_rating=difficulty_rating,
+            rating=rating,
             finished_at=finished_at,
             completion_id=completion_id,
         )
-        for brand, artist, piece_count, difficulty_rating, finished_at, completion_id in (
+        for brand, artist, piece_count, rating, finished_at, completion_id in (
             await session.execute(stmt)
         ).all()
     ]
@@ -261,7 +284,6 @@ async def _candidates(session: AsyncSession, workspace_ids: list[uuid.UUID]) -> 
             item_id=item.id,
             status=item.status,
             puzzle=PuzzleOut.model_validate(puzzle),
-            difficulty_rating=item.difficulty_rating,
             created_at=item.created_at,
         )
         for item, puzzle in (await session.execute(stmt)).all()

@@ -462,6 +462,27 @@ export interface paths {
         patch: operations["update_item_api_v1_collection_items__item_id__patch"];
         trace?: never;
     };
+    "/api/v1/collection/items/{item_id}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear the current member's enjoyment rating for a puzzle (1-5)
+         * @description v0.16 personal rating. Per-member private: only ever the requester's
+         *     own rating — nothing about other members is read or written here.
+         */
+        put: operations["set_item_rating_api_v1_collection_items__item_id__rating_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collection/tags": {
         parameters: {
             query?: never;
@@ -1169,8 +1190,6 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /** Difficulty Rating */
-            difficulty_rating: number | null;
             /**
              * Household
              * @default []
@@ -1207,6 +1226,8 @@ export interface components {
              * Format: uuid
              */
             workspace_id: string;
+            /** Your Rating */
+            your_rating?: number | null;
         };
         /** CollectionListOut */
         CollectionListOut: {
@@ -1246,6 +1267,8 @@ export interface components {
             mode: "casual" | "speed" | "competition";
             /** Notes */
             notes?: string | null;
+            /** Rating */
+            rating?: number | null;
         };
         /** CompletionOut */
         CompletionOut: {
@@ -1533,8 +1556,6 @@ export interface components {
         ItemCreate: {
             /** Borrower */
             borrower?: string | null;
-            /** Difficulty Rating */
-            difficulty_rating?: number | null;
             /** Lent Out At */
             lent_out_at?: string | null;
             /**
@@ -1566,8 +1587,6 @@ export interface components {
         ItemUpdate: {
             /** Borrower */
             borrower?: string | null;
-            /** Difficulty Rating */
-            difficulty_rating?: number | null;
             /** Lent Out At */
             lent_out_at?: string | null;
             /** Missing Pieces */
@@ -1979,6 +1998,21 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** RatingOut */
+        RatingOut: {
+            /** Rating */
+            rating: number | null;
+        };
+        /**
+         * RatingUpdate
+         * @description Set or clear the current member's rating for one puzzle.
+         *
+         *     rating=None clears it; 1-5 replaces any earlier opinion (latest wins).
+         */
+        RatingUpdate: {
+            /** Rating */
+            rating?: number | null;
+        };
         /**
          * RecommendationOut
          * @description One ranked what-to-build-next suggestion.
@@ -2080,7 +2114,7 @@ export interface components {
          * @description One collection entry as seen through a public share link.
          *
          *     Deliberately excludes personal fields (notes, borrower, storage location,
-         *     missing pieces, difficulty): a shared collection shows what was puzzled,
+         *     missing pieces, ratings): a shared collection shows what was puzzled,
          *     not the household's private bookkeeping.
          */
         SharedItemOut: {
@@ -2269,6 +2303,8 @@ export interface components {
         };
         /** StatsSummaryOut */
         StatsSummaryOut: {
+            /** Avg Rating */
+            avg_rating?: number | null;
             /** By Bucket */
             by_bucket: components["schemas"]["BucketOut"][];
             /** Completions */
@@ -3444,6 +3480,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_item_rating_api_v1_collection_items__item_id__rating_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RatingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingOut"];
                 };
             };
             /** @description Validation Error */

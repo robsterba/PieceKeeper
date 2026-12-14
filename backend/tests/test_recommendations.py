@@ -31,6 +31,7 @@ from app.modules.recommendations.providers import (
 from app.modules.recommendations.service import (
     Candidate,
     HistoryRow,
+    _signals,
     build_profile,
     rank_candidates,
 )
@@ -60,14 +61,14 @@ def _history(
     brand: str = "Ravensburger",
     pieces: int = 1000,
     artist: str | None = None,
-    difficulty: int | None = None,
+    rating: int | None = None,
     days_ago: int = 0,
 ) -> HistoryRow:
     return HistoryRow(
         brand=brand,
         artist=artist,
         piece_count=pieces,
-        difficulty_rating=difficulty,
+        rating=rating,
         finished_at=datetime(2026, 12, 1, tzinfo=UTC) - timedelta(days=days_ago),
         completion_id=uuid.uuid4(),
     )
@@ -78,7 +79,6 @@ def _candidate(
     pieces: int = 1000,
     status: str = "wishlist",
     artist: str | None = None,
-    difficulty: int | None = None,
     item_id: uuid.UUID | None = None,
 ) -> Candidate:
     puzzle = PuzzleOut(
@@ -100,7 +100,6 @@ def _candidate(
         item_id=item_id or uuid.uuid4(),
         status=status,
         puzzle=puzzle,
-        difficulty_rating=difficulty,
         created_at=datetime(2026, 12, 1, tzinfo=UTC),
     )
 
@@ -118,7 +117,7 @@ def test_build_profile_counts_and_last_brand():
     assert profile.brand_counts == Counter({"A": 2, "B": 1})
     assert profile.artist_counts == Counter({"Kim Wiggins": 1})
     assert profile.median_pieces == 1000
-    assert profile.avg_difficulty is None
+    assert profile.brand_joy("A") is None  # nothing rated yet
 
 
 def test_build_profile_empty_history():
@@ -126,7 +125,7 @@ def test_build_profile_empty_history():
     assert profile.completions == 0
     assert profile.last_brand is None
     assert profile.median_pieces is None
-    assert profile.avg_difficulty is None
+    assert profile.brand_joy("Ravensburger") is None
 
 
 def test_rank_prefers_brand_affinity():
@@ -176,13 +175,40 @@ def test_rank_artist_affinity():
     assert "Kim" in ranked[0].reason
 
 
-def test_rank_difficulty_fit():
-    profile = build_profile([_history(difficulty=4), _history(difficulty=4)])
-    match = _candidate(brand="Z", difficulty=4, status="unopened")
-    easy = _candidate(brand="Z", difficulty=1, status="unopened")
-    ranked = rank_candidates(profile, [easy, match], limit=2)
-    assert ranked[0].item_id == match.item_id
-    assert ranked[0].score > ranked[1].score
+def test_rank_brand_joy_boost():
+    """v0.16: the only difference between the profiles is two high Z ratings —
+    the joy signal contributes exactly (5.0 - 3.0) / 2 * W_JOY = 1.0."""
+    rated = build_profile([_history(brand="Z", rating=5), _history(brand="Z", rating=5)])
+    unrated = build_profile([_history(brand="Z"), _history(brand="Z")])
+    loved = _candidate(brand="Z", status="unopened")
+    with_joy = rank_candidates(rated, [loved], limit=1)[0].score
+    without_joy = rank_candidates(unrated, [loved], limit=1)[0].score
+    assert with_joy == without_joy + 1.0
+
+
+def test_rank_brand_joy_reason_names_it():
+    """With brand share diluted and no Z streak, joy rides into the top-two
+    reason lines."""
+    # Newest first, per the build_profile contract.
+    rows = [_history(brand=f"Filler{i}", days_ago=i) for i in range(8)]
+    rows += [_history(brand="Z", rating=5, days_ago=9), _history(brand="Z", rating=4, days_ago=10)]
+    profile = build_profile(rows)
+    assert profile.brand_joy("Z") == 4.5
+    loved = _candidate(brand="Z", status="unopened")
+    ranked = rank_candidates(profile, [loved], limit=1)
+    assert "you rate Z puzzles highly" in ranked[0].reason
+
+
+def test_rank_brand_joy_needs_two_ratings_and_a_high_average():
+    """One rating is an anecdote; a below-midpoint average earns no boost."""
+    single = build_profile([_history(brand="Z", rating=5)])
+    assert single.brand_joy("Z") is None
+    loved = _candidate(brand="Z", status="unopened")
+    assert all(key != "joy" for _w, key in _signals(single, loved))
+
+    lukewarm = build_profile([_history(brand="Z", rating=2), _history(brand="Z", rating=3)])
+    assert lukewarm.brand_joy("Z") == 2.5
+    assert all(key != "joy" for _w, key in _signals(lukewarm, loved))
 
 
 def test_rank_limit_caps_results():

@@ -19,6 +19,7 @@ from app.modules.catalog.schemas import PuzzleCreate
 from app.modules.collection.models import (
     STATUS_LENT_OUT,
     CollectionItem,
+    ItemRating,
     Tag,
     TagLink,
 )
@@ -113,7 +114,6 @@ async def add_item(
     status: str,
     storage_location: str | None,
     missing_pieces: int,
-    difficulty_rating: int | None,
     borrower: str | None,
     lent_out_at: date | None,
     notes: str | None,
@@ -154,7 +154,6 @@ async def add_item(
         status=status,
         storage_location=storage_location,
         missing_pieces=missing_pieces,
-        difficulty_rating=difficulty_rating,
         notes=notes,
     )
     if status == STATUS_LENT_OUT:
@@ -303,6 +302,45 @@ async def delete_item(session: AsyncSession, item_id: uuid.UUID, user_id: uuid.U
     await session.commit()
 
 
+async def set_rating(
+    session: AsyncSession, user_id: uuid.UUID, item_id: uuid.UUID, rating: int | None
+) -> int | None:
+    """Set or clear the current member's rating for an item (v0.16).
+
+    Upsert by (user_id, item_id) — the latest opinion wins. ``rating=None``
+    removes the row entirely. Returns the stored rating (or None).
+    """
+    pair = await get_item_for_user(session, item_id, user_id)
+    if pair is None:
+        raise ItemNotFound()
+
+    stmt = select(ItemRating).where(ItemRating.user_id == user_id, ItemRating.item_id == item_id)
+    existing = (await session.execute(stmt)).scalar_one_or_none()
+    if rating is None:
+        if existing is not None:
+            await session.delete(existing)
+            await session.commit()
+        return None
+    if existing is None:
+        session.add(ItemRating(user_id=user_id, item_id=item_id, rating=rating))
+    else:
+        existing.rating = rating
+    await session.commit()
+    return rating
+
+
+async def ratings_map(
+    session: AsyncSession, user_id: uuid.UUID, item_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """The current member's ratings for the given items, in one query."""
+    if not item_ids:
+        return {}
+    stmt = select(ItemRating.item_id, ItemRating.rating).where(
+        ItemRating.user_id == user_id, ItemRating.item_id.in_(item_ids)
+    )
+    return {item_id: rating for item_id, rating in (await session.execute(stmt)).all()}
+
+
 async def _set_tags(session: AsyncSession, item: CollectionItem, names: list[str]) -> None:
     """Replace the item's tags with the given names (tags are created as needed)."""
     normalized = list(dict.fromkeys(normalize_tag_name(n) for n in names if normalize_tag_name(n)))
@@ -355,6 +393,7 @@ async def export_rows(session: AsyncSession, user_id: uuid.UUID) -> list[dict]:
     item_ids = [item.id for item, _ in pairs]
     tags = await tag_names_map(session, item_ids)
     counts = await completions_service.count_by_item(session, item_ids)
+    ratings = await ratings_map(session, user_id, item_ids)
 
     return [
         {
@@ -370,7 +409,8 @@ async def export_rows(session: AsyncSession, user_id: uuid.UUID) -> list[dict]:
             "status": item.status,
             "storage_location": item.storage_location,
             "missing_pieces": item.missing_pieces,
-            "difficulty_rating": item.difficulty_rating,
+            # v0.16: the exporter's own rating (per-member private).
+            "your_rating": ratings.get(item.id),
             "borrower": item.borrower,
             "lent_out_at": item.lent_out_at.isoformat() if item.lent_out_at else None,
             "notes": item.notes,
@@ -452,16 +492,16 @@ def _parse_import_row(
     except ValueError:
         return None, f"missing_pieces must be zero or more (got {missing_raw!r})"
 
-    rating_raw = _cell(row, headers, "difficulty_rating")
+    rating_raw = _cell(row, headers, "your_rating")
     if rating_raw is None:
-        difficulty_rating = None
+        your_rating = None
     else:
         try:
-            difficulty_rating = int(rating_raw)
-            if not 1 <= difficulty_rating <= 5:
+            your_rating = int(rating_raw)
+            if not 1 <= your_rating <= 5:
                 raise ValueError
         except ValueError:
-            return None, f"difficulty_rating must be 1-5 (got {rating_raw!r})"
+            return None, f"your_rating must be 1-5 (got {rating_raw!r})"
 
     lent_raw = _cell(row, headers, "lent_out_at")
     lent_out_at = None
@@ -487,7 +527,7 @@ def _parse_import_row(
         "status": status,
         "storage_location": _cell(row, headers, "storage_location"),
         "missing_pieces": missing_pieces,
-        "difficulty_rating": difficulty_rating,
+        "your_rating": your_rating,
         "borrower": borrower,
         "lent_out_at": lent_out_at,
         "notes": _cell(row, headers, "notes"),
@@ -530,8 +570,19 @@ async def import_csv(session: AsyncSession, user_id: uuid.UUID, data: bytes) -> 
         if reason is not None or kwargs is None:
             errors.append(ImportRowError(number, reason or "Could not read the row"))
             continue
+        # Ratings live on their own per-member rows (v0.16), not on the item.
+        popped: object = kwargs.pop("your_rating", None)
+        your_rating: int | None = popped if isinstance(popped, int) else None
         try:
-            await add_item(session, user_id, workspace_id=None, puzzle_id=None, **kwargs)  # type: ignore[arg-type]
+            item, _puzzle = await add_item(
+                session,
+                user_id,
+                workspace_id=None,
+                puzzle_id=None,
+                **kwargs,  # type: ignore[arg-type]
+            )
+            if your_rating is not None:
+                await set_rating(session, user_id, item.id, your_rating)
         except Exception as exc:  # noqa: BLE001 — one bad row never aborts the batch
             await session.rollback()
             errors.append(ImportRowError(number, f"Could not import: {exc}"))

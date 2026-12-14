@@ -70,6 +70,12 @@ export function StatsPage() {
           <span className="stat-value">{summary.pieces_per_minute.toFixed(1)}</span>
           <span className="stat-label">pieces per minute</span>
         </div>
+        <div className="card stat-card">
+          <span className="stat-value">
+            {summary.avg_rating != null ? `${summary.avg_rating.toFixed(1)}★` : "—"}
+          </span>
+          <span className="stat-label">average rating</span>
+        </div>
       </div>
 
       <div className="card">
