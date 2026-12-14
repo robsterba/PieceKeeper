@@ -147,7 +147,7 @@ async def test_me_requires_auth(api, admin):
     assert response.status_code == 401
 
 
-async def test_refresh_rotation_and_reuse_detection(api, admin):
+async def test_refresh_rotation_grace_and_reuse_detection(api, admin):
     workspace = await personal_workspace(api, admin["tokens"])
     invite = await create_invite(api, admin["tokens"], workspace["id"])
     email = _email("rotating")
@@ -160,19 +160,66 @@ async def test_refresh_rotation_and_reuse_detection(api, admin):
     rotated = first.json()["refresh_token"]
     assert rotated != carol["tokens"]["refresh_token"]
 
-    # Replaying the rotated token is rejected...
+    # A tab that lost the rotation race replays the just-rotated token: within
+    # the grace window it re-rotates instead of tripping reuse detection (v0.15.1).
     replay = await api.post(
         "/api/v1/auth/refresh",
         json={"refresh_token": carol["tokens"]["refresh_token"]},
     )
-    assert replay.status_code == 401
-    # ...and cascades: the rotated token is dead as well.
+    assert replay.status_code == 200
+    replayed = replay.json()["refresh_token"]
+    assert replayed not in {carol["tokens"]["refresh_token"], rotated}
+
+    # The winner's token still works — the grace replay caused no cascade.
+    winner = await api.post("/api/v1/auth/refresh", json={"refresh_token": rotated})
+    assert winner.status_code == 200
+
+    # Past the grace window a replay is theft-shaped: 401 and every active
+    # token for the user dies (reuse detection).
+    factory = get_session_factory()
+    async with factory() as session:
+        await session.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == carol["user"]["id"],
+                RefreshToken.revoked_reason == "rotated",
+            )
+            .values(
+                revoked_at=datetime.now(UTC)
+                - timedelta(seconds=get_settings().refresh_rotation_grace_seconds + 1)
+            )
+        )
+        await session.commit()
+    late_replay = await api.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": carol["tokens"]["refresh_token"]},
+    )
+    assert late_replay.status_code == 401
     cascaded = await api.post("/api/v1/auth/refresh", json={"refresh_token": rotated})
     assert cascaded.status_code == 401
 
     # The account is not locked; a fresh login works.
     fresh = await login(api, email, "carolpassword123")
     assert fresh["access_token"]
+
+
+async def test_logout_revocation_gets_no_grace(api, admin):
+    workspace = await personal_workspace(api, admin["tokens"])
+    invite = await create_invite(api, admin["tokens"], workspace["id"])
+    eve = await make_user(api, _email("loggedout"), "evepassword123", invite["token"])
+
+    logout = await api.post(
+        "/api/v1/auth/logout", json={"refresh_token": eve["tokens"]["refresh_token"]}
+    )
+    assert logout.status_code == 204
+
+    # Logging out is absolute: replaying the token inside the grace window
+    # must not re-open the session.
+    replay = await api.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": eve["tokens"]["refresh_token"]},
+    )
+    assert replay.status_code == 401
 
 
 async def test_refresh_garbage_token(api, admin):

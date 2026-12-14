@@ -38,8 +38,13 @@ async def issue_refresh_token(session: AsyncSession, user: User) -> str:
 async def rotate_refresh_token(session: AsyncSession, raw: str) -> tuple[str, User]:
     """Rotate a refresh token: revoke the old one, issue a new one.
 
-    Replaying an already-revoked token revokes every active token for that user
-    (reuse detection), forcing a fresh login everywhere.
+    Tabs share one refresh token, and a page with several sections firing at
+    an expired access token races the rotation: the loser replays a token the
+    winner revoked seconds ago. A token revoked by rotation therefore stays
+    re-rotatable for a short grace window (v0.15.1) — each replay issues its
+    own fresh token. Replaying anything revoked past the window (or revoked
+    by logout) trips reuse detection: every active token for that user is
+    revoked, forcing a fresh login everywhere.
     """
     now = datetime.now(UTC)
     token = (
@@ -48,16 +53,19 @@ async def rotate_refresh_token(session: AsyncSession, raw: str) -> tuple[str, Us
     if token is None:
         raise InvalidRefreshToken("unknown refresh token")
     if token.revoked_at is not None:
-        await session.execute(
-            update(RefreshToken)
-            .where(
-                RefreshToken.user_id == token.user_id,
-                RefreshToken.revoked_at.is_(None),
+        grace = timedelta(seconds=get_settings().refresh_rotation_grace_seconds)
+        within_grace = token.revoked_reason == "rotated" and now - token.revoked_at <= grace
+        if not within_grace:
+            await session.execute(
+                update(RefreshToken)
+                .where(
+                    RefreshToken.user_id == token.user_id,
+                    RefreshToken.revoked_at.is_(None),
+                )
+                .values(revoked_at=now, revoked_reason="reuse")
             )
-            .values(revoked_at=now)
-        )
-        await session.commit()
-        raise InvalidRefreshToken("refresh token already revoked")
+            await session.commit()
+            raise InvalidRefreshToken("refresh token already revoked")
     if token.expires_at < now:
         raise InvalidRefreshToken("refresh token expired")
 
@@ -65,7 +73,12 @@ async def rotate_refresh_token(session: AsyncSession, raw: str) -> tuple[str, Us
     if user is None or not user.is_active:
         raise InvalidRefreshToken("user is inactive")
 
-    token.revoked_at = now
+    # First rotation marks the token; a grace replay keeps the original
+    # revocation timestamp so the window stays bounded to one grace period
+    # from the first rotation, no matter how often it is replayed.
+    if token.revoked_at is None:
+        token.revoked_at = now
+        token.revoked_reason = "rotated"
     new_raw = _new_raw_token()
     session.add(
         RefreshToken(
@@ -84,4 +97,5 @@ async def revoke_refresh_token(session: AsyncSession, raw: str) -> None:
     ).scalar_one_or_none()
     if token is not None and token.revoked_at is None:
         token.revoked_at = datetime.now(UTC)
+        token.revoked_reason = "logout"
         await session.commit()

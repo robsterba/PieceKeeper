@@ -44,3 +44,7 @@ class RefreshToken(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Why the token stopped working — "rotated" (normal refresh), "logout",
+    # or "reuse" (cascaded by reuse detection). Only "rotated" carries the
+    # short replay grace (v0.15.1): legacy NULL rows are treated strictly.
+    revoked_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)

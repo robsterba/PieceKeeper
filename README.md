@@ -143,6 +143,8 @@ All knobs live in `.env` (see `.env.example` for the full annotated list):
 | --- | --- | --- |
 | `REGISTRATION_MODE` | `open` | `invite` = closed instance (every sign-up needs a token); otherwise tokens only join a family catalog |
 | `API_PORT` | `8000` | Host port for the api container |
+| `ACCESS_TOKEN_TTL_SECONDS` | `3600` | Access-token lifetime; the client refreshes transparently at expiry |
+| `REFRESH_ROTATION_GRACE_SECONDS` | `30` | A just-rotated refresh token stays re-rotatable for this long (tabs race one token); replays past the window trip reuse detection, logout is never graced |
 | `STORAGE_BACKEND` | `local` | `local` volume or `s3`/`minio` |
 | `LOOKUP_PROVIDERS` | `[]` | Barcode lookup adapters in priority order; `["http"]` enables the lookup sidecar, `"serper"` the search fallback |
 | `LOOKUP_HTTP_URL` | empty | The sidecar's barcode endpoint (required for the `http` provider) |

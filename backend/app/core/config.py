@@ -17,8 +17,16 @@ class Settings(BaseSettings):
     # family/shared catalog. "invite": every sign-up needs a valid token
     # (closed instance).
     registration_mode: Literal["invite", "open"] = "open"
-    access_token_ttl_seconds: int = 900
+    # 1 hour (v0.15.1): the client refreshes transparently on expiry, and a
+    # longer window means far fewer refresh boundaries that a just-redeployed
+    # API greets with a burst of 401s.
+    access_token_ttl_seconds: int = 3600
     refresh_token_ttl_seconds: int = 2_592_000  # 30 days
+    # A token revoked by rotation stays re-rotatable for this long: tabs race
+    # one shared refresh token, and the loser of that race replays a token the
+    # winner rotated seconds ago (v0.15.1). Replays past the window trip reuse
+    # detection as before; logout never gets the grace.
+    refresh_rotation_grace_seconds: int = 30
     cors_origins: list[str] = []
 
     # Object storage (build plan §8): same app code, config only.

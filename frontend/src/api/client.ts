@@ -53,11 +53,27 @@ async function request(
   const response = await fetch(path, { ...init, headers });
 
   if (response.status === 401 && auth && allowRetry) {
-    const refreshed = await tryRefresh(auth.refresh_token);
+    const refreshed = await refreshSession(auth.refresh_token);
     if (refreshed) return request(path, init, refreshed, false);
     clearAuth();
   }
   return response;
+}
+
+// One refresh at a time (v0.15.1): a page with several sections firing at an
+// expired access token 401s together, and each request racing its own
+// rotation made every loser present a just-revoked token — which ended the
+// whole session. The shared promise serializes them behind one rotation;
+// the server-side grace window covers the same race across browser tabs.
+let refreshInFlight: Promise<StoredAuth | null> | null = null;
+
+function refreshSession(refreshToken: string): Promise<StoredAuth | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = tryRefresh(refreshToken).finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
 }
 
 async function tryRefresh(refreshToken: string): Promise<StoredAuth | null> {
