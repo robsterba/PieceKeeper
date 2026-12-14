@@ -109,6 +109,10 @@ jobs:
           sed -i 's|^LOOKUP_PROVIDERS=.*|LOOKUP_PROVIDERS=["http"]|' .env
           sed -i "s|^#LOOKUP_HTTP_URL=.*|LOOKUP_HTTP_URL=http://lookup:8000/api/barcode|" .env
           sed -i "s|^#LOOKUP_BOOTSTRAP_IMPORT=.*|LOOKUP_BOOTSTRAP_IMPORT=/app/fixtures/sample-corpus.tsv|" .env
+          # E2E only: the msp import spec links a fixture token against the
+          # app's built-in mock of the MySpeedPuzzling API, not the real site.
+          sed -i "s|^#MSP_BASE_URL=.*|MSP_BASE_URL=http://api:8000/msp-fixture|" .env
+          sed -i "s|^MSP_FIXTURE_ENABLED=.*|MSP_FIXTURE_ENABLED=true|" .env
 
       - name: Build and start the stack
         run: docker compose --profile lookup up -d --build --wait
