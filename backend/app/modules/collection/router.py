@@ -31,6 +31,7 @@ from app.modules.collection.schemas import (
     ItemUpdate,
     RatingOut,
     RatingUpdate,
+    SuggestionsOut,
     TagOut,
 )
 from app.modules.completions import service as completions_service
@@ -238,6 +239,21 @@ async def list_tags(
     session: AsyncSession = Depends(get_session),
 ) -> list[TagOut]:
     return [TagOut.model_validate(tag) for tag in await service.list_tags(session, user.id)]
+
+
+@router.get(
+    "/suggestions",
+    response_model=SuggestionsOut,
+    summary="Values used before: tags, storage locations, and lender names",
+)
+async def collection_suggestions(
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> SuggestionsOut:
+    """v0.17 autocomplete source. Scoped to the user's workspaces (a shared
+    catalog's vocabulary reaches every member); empty lists for a fresh
+    account."""
+    return SuggestionsOut(**await service.suggestions(session, user.id))
 
 
 @router.get(

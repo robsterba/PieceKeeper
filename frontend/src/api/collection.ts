@@ -12,6 +12,7 @@ export type CompletionOut = components["schemas"]["CompletionOut"];
 export type StatsSummaryOut = components["schemas"]["StatsSummaryOut"];
 export type ImportReportOut = components["schemas"]["ImportReportOut"];
 export type RatingOut = components["schemas"]["RatingOut"];
+export type SuggestionsOut = components["schemas"]["SuggestionsOut"];
 export type CompletionMode = components["schemas"]["CompletionCreate"]["mode"];
 
 export const ITEM_STATUSES = [
@@ -86,6 +87,11 @@ export async function deleteItem(id: string): Promise<void> {
 
 export async function listTags(): Promise<TagOut[]> {
   return apiJson<TagOut[]>("/api/v1/collection/tags");
+}
+
+/** Free-text vocabulary used before (v0.17 datalists). */
+export async function fetchSuggestions(): Promise<SuggestionsOut> {
+  return apiJson<SuggestionsOut>("/api/v1/collection/suggestions");
 }
 
 /** Download the collection export (CSV or JSON) as a blob and save it. */

@@ -12,10 +12,14 @@ community puzzle catalog.
 
 **Collection**
 - Statuses (unopened, in progress, completed, lent out, traded away,
-  wishlist), tags, storage locations, missing pieces, notes
+  wishlist), tags, storage locations, missing pieces, notes; logging a
+  completion flips the item to completed by itself
 - Personal 1-5 enjoyment ratings: your own star rating per puzzle, kept
   private per member like solve times (rated on the item page or when
   logging a completion; feeds the stats average and the Discover ranking)
+- Autocomplete on free-text fields: previously used tags, shelf names, and
+  lender names surface as datalist suggestions (tags also match
+  case-insensitively, so "Flowers" reuses "flowers" instead of forking)
 - Search, filter, and sort; card grid, minimized covers grid, and table
   views
 - Loans: who borrowed what, and for how long

@@ -78,6 +78,9 @@ async def log_completion(
         notes=data.notes,
     )
     session.add(completion)
+    # v0.17: a logged completion means the puzzle was finished — the item's
+    # status follows (unopened/in_progress/lent_out all become completed).
+    await collection_service.mark_completed(session, data.item_id)
     # Optional rating (v0.16): stored as the member's personal rating for the
     # puzzle, upserted through the collection module's interface.
     if data.rating is not None:

@@ -92,6 +92,16 @@ class RatingOut(BaseModel):
     rating: int | None
 
 
+class SuggestionsOut(BaseModel):
+    """Free-text values used before (v0.17) — the datalist source for the
+    add/edit forms, so users reuse tags and shelf names instead of forking
+    near-duplicates."""
+
+    tags: list[str] = []
+    locations: list[str] = []
+    borrowers: list[str] = []
+
+
 class TagOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -214,3 +214,51 @@ async def test_completion_logged_event_published(api, solver):
     assert mine[0]["piece_count"] == 1500
     assert mine[0]["active_seconds"] == 9000
     assert mine[0]["mode"] == "casual"
+
+
+async def _item_status(api, tokens, item_id: str) -> dict:
+    detail = await api.get(f"/api/v1/collection/items/{item_id}", headers=bearer(tokens))
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    return {"status": body["status"], "borrower": body["borrower"]}
+
+
+async def test_logged_completion_flips_item_to_completed(api, solver):
+    """v0.17: logging a completion updates the item's status — no separate
+    trip to the status dropdown."""
+    item = await add_item(api, solver["tokens"], puzzle=_puzzle(uuid.uuid4().hex[:6]))
+    await log_completion(api, solver["tokens"], item["id"])
+    state = await _item_status(api, solver["tokens"], item["id"])
+    assert state["status"] == "completed"
+
+    # In-progress and lent-out items land there too; already-completed items
+    # are untouched (no updated_at churn on re-solves).
+    item = await add_item(
+        api, solver["tokens"], puzzle=_puzzle(uuid.uuid4().hex[:6]), status="in_progress"
+    )
+    await log_completion(api, solver["tokens"], item["id"])
+    assert (await _item_status(api, solver["tokens"], item["id"]))["status"] == "completed"
+    before = await api.get(
+        f"/api/v1/collection/items/{item['id']}", headers=bearer(solver["tokens"])
+    )
+    await log_completion(api, solver["tokens"], item["id"])
+    after = await api.get(
+        f"/api/v1/collection/items/{item['id']}", headers=bearer(solver["tokens"])
+    )
+    assert after.json()["updated_at"] == before.json()["updated_at"]
+
+
+async def test_completion_from_lent_out_clears_lending_fields(api, solver):
+    """Finishing a lent-out puzzle follows the lent-out lifecycle: completed
+    status clears the borrower and the lent-since date."""
+    item = await add_item(
+        api,
+        solver["tokens"],
+        puzzle=_puzzle(uuid.uuid4().hex[:6]),
+        status="lent_out",
+        borrower="Sam",
+    )
+    await log_completion(api, solver["tokens"], item["id"])
+    state = await _item_status(api, solver["tokens"], item["id"])
+    assert state["status"] == "completed"
+    assert state["borrower"] is None

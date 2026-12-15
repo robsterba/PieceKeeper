@@ -11,6 +11,7 @@ import { CollectionPage } from "../src/pages/CollectionPage";
 import { AddItemPage } from "../src/pages/AddItemPage";
 import { LogCompletionPage } from "../src/pages/LogCompletionPage";
 import { StatsPage } from "../src/pages/StatsPage";
+import { clearSuggestionsCache } from "../src/hooks/useSuggestions";
 import {
   formatDuration,
   type CollectionItemOut,
@@ -28,10 +29,18 @@ vi.mock("../src/api/collection", async (importOriginal) => {
     downloadExport: vi.fn(),
     getItem: vi.fn(),
     logCompletion: vi.fn(),
+    fetchSuggestions: vi.fn(),
   };
 });
 
-import { addItem, fetchStatsSummary, getItem, listItems, logCompletion } from "../src/api/collection";
+import {
+  addItem,
+  fetchStatsSummary,
+  fetchSuggestions,
+  getItem,
+  listItems,
+  logCompletion,
+} from "../src/api/collection";
 
 function makeItem(
   overrides: Partial<CollectionItemOut> = {},
@@ -85,6 +94,9 @@ function renderPage(page: React.ReactElement) {
 beforeEach(() => {
   window.localStorage.clear();
   vi.restoreAllMocks();
+  // The suggestion datalists fetch once per session; default to an empty
+  // vocabulary unless a test says otherwise.
+  vi.mocked(fetchSuggestions).mockResolvedValue({ tags: [], locations: [], borrowers: [] });
 });
 
 describe("formatDuration", () => {
@@ -378,5 +390,45 @@ describe("StatsPage", () => {
     });
     renderPage(<StatsPage />);
     expect(await screen.findByText(/log completions to see your speed/i)).toBeVisible();
+  });
+});
+
+describe("AddItemPage suggestion datalists (v0.17)", () => {
+  it("offers previously used tags, locations, and lender names while typing", async () => {
+    clearSuggestionsCache();
+    vi.mocked(fetchSuggestions).mockResolvedValue({
+      tags: ["spring"],
+      locations: ["Shelf A"],
+      borrowers: ["Sam"],
+    });
+    const user = userEvent.setup();
+    renderPage(<AddItemPage />);
+
+    // The inputs reference the shared datalists; the lists carry the values
+    // the user (or their household) has used before.
+    expect(screen.getByLabelText(/storage location/i)).toHaveAttribute("list", "pk-locations");
+    await waitFor(() => {
+      const option = document.querySelector("#pk-locations option") as HTMLOptionElement | null;
+      expect(option?.value).toBe("Shelf A");
+    });
+    const tagOption = document.querySelector("#pk-tags option") as HTMLOptionElement | null;
+    expect(tagOption?.value).toBe("spring");
+
+    // The lender field appears only for lent-out adds, wired the same way.
+    await user.selectOptions(screen.getByLabelText(/^status$/i), "lent_out");
+    expect(screen.getByLabelText(/lent to \*/i)).toHaveAttribute("list", "pk-borrowers");
+    const borrowerOption = document.querySelector(
+      "#pk-borrowers option",
+    ) as HTMLOptionElement | null;
+    expect(borrowerOption?.value).toBe("Sam");
+  });
+
+  it("renders fine with no history (empty datalists, free text still allowed)", async () => {
+    clearSuggestionsCache();
+    vi.mocked(fetchSuggestions).mockResolvedValue({ tags: [], locations: [], borrowers: [] });
+    renderPage(<AddItemPage />);
+    expect(await screen.findByLabelText(/^brand \*/i)).toBeVisible();
+    expect(document.querySelector("#pk-locations")).not.toBeNull();
+    expect(document.querySelector("#pk-locations option")).toBeNull();
   });
 });

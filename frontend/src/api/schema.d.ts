@@ -483,6 +483,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collection/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Values used before: tags, storage locations, and lender names
+         * @description v0.17 autocomplete source. Scoped to the user's workspaces (a shared
+         *     catalog's vocabulary reaches every member); empty lists for a fresh
+         *     account.
+         */
+        get: operations["collection_suggestions_api_v1_collection_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collection/tags": {
         parameters: {
             query?: never;
@@ -2323,6 +2345,29 @@ export interface components {
         StoppedTimerOut: {
             completion: components["schemas"]["CompletionOut"];
         };
+        /**
+         * SuggestionsOut
+         * @description Free-text values used before (v0.17) — the datalist source for the
+         *     add/edit forms, so users reuse tags and shelf names instead of forking
+         *     near-duplicates.
+         */
+        SuggestionsOut: {
+            /**
+             * Borrowers
+             * @default []
+             */
+            borrowers: string[];
+            /**
+             * Locations
+             * @default []
+             */
+            locations: string[];
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+        };
         /** TagOut */
         TagOut: {
             /**
@@ -3524,6 +3569,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    collection_suggestions_api_v1_collection_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionsOut"];
                 };
             };
         };

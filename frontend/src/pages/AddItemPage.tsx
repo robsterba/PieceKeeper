@@ -12,6 +12,8 @@ import {
 import { listWorkspaces, type WorkspaceOut } from "../api/workspaces";
 import { lookupUrl, type UrlLookupOut } from "../api/urlIngest";
 import { enqueueAdd, isNetworkError } from "../offline/queue";
+import { SuggestionLists, SUGGESTION_IDS } from "../components/SuggestionLists";
+import { useSuggestions } from "../hooks/useSuggestions";
 
 const EMPTY = {
   brand: "",
@@ -73,6 +75,7 @@ function applyLookup(current: typeof EMPTY, out: UrlLookupOut): typeof EMPTY {
 export function AddItemPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const suggestions = useSuggestions();
   const [searchParams] = useSearchParams();
   // Prefill from the scan flow (plan §6 step 5): a looked-up barcode rides
   // along in the query string so manual entry never retypes it. Quick Add
@@ -212,6 +215,7 @@ export function AddItemPage() {
         <h1>Add puzzle</h1>
       </div>
       <form className="card form-stack" onSubmit={onSubmit}>
+        <SuggestionLists suggestions={suggestions} />
         {error ? (
           <p className="form-error" role="alert">
             {error}
@@ -343,13 +347,18 @@ export function AddItemPage() {
               value={form.storage_location}
               onChange={(e) => set("storage_location", e.target.value)}
               placeholder="Shelf A, bin 3"
+              list={SUGGESTION_IDS.locations}
             />
           </label>
         </div>
         {form.status === "lent_out" ? (
           <label>
             Lent to *
-            <input value={form.borrower} onChange={(e) => set("borrower", e.target.value)} />
+            <input
+              value={form.borrower}
+              onChange={(e) => set("borrower", e.target.value)}
+              list={SUGGESTION_IDS.borrowers}
+            />
           </label>
         ) : null}
         <div className="form-row">
@@ -369,6 +378,7 @@ export function AddItemPage() {
             value={form.tags}
             onChange={(e) => set("tags", e.target.value)}
             placeholder="flowers, spring"
+            list={SUGGESTION_IDS.tags}
           />
         </label>
         <label>

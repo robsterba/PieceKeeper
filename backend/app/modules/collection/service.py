@@ -17,6 +17,7 @@ from app.modules.catalog import service as catalog_service
 from app.modules.catalog.models import Puzzle
 from app.modules.catalog.schemas import PuzzleCreate
 from app.modules.collection.models import (
+    STATUS_COMPLETED,
     STATUS_LENT_OUT,
     CollectionItem,
     ItemRating,
@@ -302,6 +303,23 @@ async def delete_item(session: AsyncSession, item_id: uuid.UUID, user_id: uuid.U
     await session.commit()
 
 
+async def mark_completed(session: AsyncSession, item_id: uuid.UUID) -> None:
+    """Flip an item to completed (v0.17) — a logged completion means it was
+    finished, whatever the shelf status said.
+
+    Called by the completions module after its own scoping check, so no
+    user scoping here. No-op when already completed (updated_at untouched).
+    Leaving lent_out clears the lending fields, same rule as update_item.
+    """
+    item = await session.get(CollectionItem, item_id)
+    if item is None or item.status == STATUS_COMPLETED:
+        return
+    if item.status == STATUS_LENT_OUT:
+        item.borrower = None
+        item.lent_out_at = None
+    item.status = STATUS_COMPLETED
+
+
 async def set_rating(
     session: AsyncSession, user_id: uuid.UUID, item_id: uuid.UUID, rating: int | None
 ) -> int | None:
@@ -342,12 +360,29 @@ async def ratings_map(
 
 
 async def _set_tags(session: AsyncSession, item: CollectionItem, names: list[str]) -> None:
-    """Replace the item's tags with the given names (tags are created as needed)."""
-    normalized = list(dict.fromkeys(normalize_tag_name(n) for n in names if normalize_tag_name(n)))
+    """Replace the item's tags with the given names (tags are created as needed).
+
+    v0.17: matching is case-insensitive — "Flowers" reuses the existing
+    "flowers" tag instead of forking a near-duplicate. First-seen casing
+    wins within a request; an existing tag keeps its casing.
+    """
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for raw in names:
+        name = normalize_tag_name(raw)
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            deduped.append(name)
 
     await session.execute(delete(TagLink).where(TagLink.item_id == item.id))
-    for name in normalized:
-        stmt = select(Tag).where(Tag.workspace_id == item.workspace_id, Tag.name == name)
+    for name in deduped:
+        # limit(1): pre-v0.17 data may hold case variants of the same tag;
+        # reuse whichever exists rather than failing on the ambiguity.
+        stmt = (
+            select(Tag)
+            .where(Tag.workspace_id == item.workspace_id, func.lower(Tag.name) == name.lower())
+            .limit(1)
+        )
         tag = (await session.execute(stmt)).scalar_one_or_none()
         if tag is None:
             tag = Tag(workspace_id=item.workspace_id, name=name)
@@ -381,6 +416,40 @@ async def list_tags(session: AsyncSession, user_id: uuid.UUID) -> list[Tag]:
         return []
     stmt = select(Tag).where(Tag.workspace_id.in_(workspace_ids)).order_by(func.lower(Tag.name))
     return list((await session.execute(stmt)).scalars().all())
+
+
+# v0.17 suggestion lists: reuse beats retype (and near-duplicate typos).
+SUGGESTIONS_CAP = 100
+
+
+async def _distinct_values(
+    session: AsyncSession, workspace_ids: list[uuid.UUID], column
+) -> list[str]:
+    """Distinct non-empty values for a free-text column, most-used first."""
+    stmt = (
+        select(column, func.count().label("uses"))
+        .where(CollectionItem.workspace_id.in_(workspace_ids), column.isnot(None), column != "")
+        .group_by(column)
+        .order_by(func.count().desc(), column.asc())
+        .limit(SUGGESTIONS_CAP)
+    )
+    return [value for value, _uses in (await session.execute(stmt)).all()]
+
+
+async def suggestions(session: AsyncSession, user_id: uuid.UUID) -> dict[str, list[str]]:
+    """Free-text values the user has used before: tags, storage locations,
+    and current lender names — the datalist source for the add/edit forms.
+
+    Household note: scoped to all the user's workspaces, so a shared
+    catalog's tags and shelf names flow to every member.
+    """
+    workspace_ids = await workspace_service.list_workspace_ids(session, user_id)
+    if not workspace_ids:
+        return {"tags": [], "locations": [], "borrowers": []}
+    tags = [tag.name for tag in await list_tags(session, user_id)]
+    locations = await _distinct_values(session, workspace_ids, CollectionItem.storage_location)
+    borrowers = await _distinct_values(session, workspace_ids, CollectionItem.borrower)
+    return {"tags": tags, "locations": locations, "borrowers": borrowers}
 
 
 async def export_rows(session: AsyncSession, user_id: uuid.UUID) -> list[dict]:

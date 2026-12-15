@@ -24,11 +24,14 @@ import { CompletedBy } from "../components/CompletedBy";
 import { PuzzleEditForm } from "../components/PuzzleEditForm";
 import { PuzzleImage } from "../components/PuzzleImage";
 import { StatusBadge } from "../components/StatusBadge";
+import { SuggestionLists, SUGGESTION_IDS } from "../components/SuggestionLists";
+import { useSuggestions } from "../hooks/useSuggestions";
 
 export function ItemDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const suggestions = useSuggestions();
   const [item, setItem] = useState<CollectionItemOut | null>(null);
   const [completions, setCompletions] = useState<CompletionOut[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -177,6 +180,7 @@ export function ItemDetailPage() {
 
   return (
     <div className="page page-narrow">
+      <SuggestionLists suggestions={suggestions} />
       <div className="page-head">
         <div>
           <Link to="/" className="back-link">Collection</Link>
@@ -264,6 +268,7 @@ export function ItemDetailPage() {
               onChange={(e) => setStorage(e.target.value)}
               placeholder="Shelf, bin, room…"
               disabled={saving}
+              list={SUGGESTION_IDS.locations}
             />
           </label>
           <button
@@ -279,7 +284,11 @@ export function ItemDetailPage() {
           <div className="form-row">
             <label>
               Lent to
-              <input value={borrower} onChange={(e) => setBorrower(e.target.value)} />
+              <input
+                value={borrower}
+                onChange={(e) => setBorrower(e.target.value)}
+                list={SUGGESTION_IDS.borrowers}
+              />
             </label>
             <button type="button" className="btn btn-secondary" onClick={() => void onSaveBorrower()}>
               Save lender
@@ -294,6 +303,7 @@ export function ItemDetailPage() {
           <input
             defaultValue={item.tags.join(", ")}
             onBlur={(e) => void onSaveTags(e.target.value)}
+            list={SUGGESTION_IDS.tags}
           />
         </label>
 

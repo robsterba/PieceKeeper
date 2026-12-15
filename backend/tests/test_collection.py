@@ -373,3 +373,70 @@ async def test_catalog_search_and_get(api, solo):
         headers=bearer(solo["tokens"]),
     )
     assert missing.status_code == 404
+
+
+async def test_tags_reuse_case_insensitively(api, solo):
+    """v0.17: "Flowers" reuses the existing "flowers" tag — the tag vocabulary
+    cannot fork case-variants."""
+    marker = uuid.uuid4().hex[:6]
+    first = await add_item(
+        api, solo["tokens"], puzzle=_puzzle(f"{marker}a"), tags=[f"Season {marker}".title()]
+    )
+    assert first["tags"] == [f"Season {marker}".title()]
+
+    lower = f"season {marker}"
+    second = await add_item(
+        api, solo["tokens"], puzzle=_puzzle(f"{marker}b"), tags=[lower, lower.upper()]
+    )
+    # The existing tag is reused and keeps its original casing.
+    assert second["tags"] == [f"Season {marker}".title()]
+
+    tags = await api.get("/api/v1/collection/tags", headers=bearer(solo["tokens"]))
+    names = [t["name"] for t in tags.json()]
+    assert len([n for n in names if n.lower() == lower]) == 1
+
+
+async def test_suggestions_list_previously_used_values(api, admin, solo):
+    """v0.17 autocomplete source: tags, storage locations, and lender names
+    the user has used, most-used locations first."""
+    marker = uuid.uuid4().hex[:6]
+    shelf = f"Shelf {marker}"
+    bin_ = f"Bin {marker}"
+    lender = f"Sam {marker}"
+    await add_item(
+        api,
+        solo["tokens"],
+        puzzle=_puzzle(f"{marker}a"),
+        storage_location=shelf,
+        tags=[f"tag{marker}"],
+    )
+    await add_item(
+        api,
+        solo["tokens"],
+        puzzle=_puzzle(f"{marker}b"),
+        storage_location=shelf,
+        tags=[f"tag{marker}"],
+    )
+    await add_item(
+        api,
+        solo["tokens"],
+        puzzle=_puzzle(f"{marker}c"),
+        storage_location=bin_,
+        status="lent_out",
+        borrower=lender,
+    )
+
+    response = await api.get("/api/v1/collection/suggestions", headers=bearer(solo["tokens"]))
+    assert response.status_code == 200
+    body = response.json()
+    assert f"tag{marker}" in body["tags"]
+    assert shelf in body["locations"]
+    assert bin_ in body["locations"]
+    assert lender in body["borrowers"]
+    # The twice-used shelf outranks the once-used bin.
+    assert body["locations"].index(shelf) < body["locations"].index(bin_)
+
+    # Scoped: another account never sees the vocabulary.
+    stranger = await invited_user(api, admin, f"suggestion{marker[:6]}", PASSWORD)
+    theirs = await api.get("/api/v1/collection/suggestions", headers=bearer(stranger["tokens"]))
+    assert theirs.json() == {"tags": [], "locations": [], "borrowers": []}
