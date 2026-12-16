@@ -54,7 +54,7 @@ function UrlPanel() {
         <label>
           Store URL
           <input
-            type="url"
+            type="text"
             name="store_url"
             inputMode="url"
             placeholder="https://shop.example.com/puzzle"

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
+import { uploadPuzzleImage } from "../api/catalog";
 import {
   ITEM_STATUSES,
   STATUS_LABELS,
@@ -89,6 +90,14 @@ export function AddItemPage() {
   const [saving, setSaving] = useState(false);
   const [workspaces, setWorkspaces] = useState<WorkspaceOut[] | null>(null);
   const [addTo, setAddTo] = useState<string | null>(null);
+  // Box photo (v0.18): held locally with a preview, uploaded to the catalog
+  // entry right after the item is created (the upload endpoint needs a
+  // puzzle id; the entry this form creates is the user's own unverified
+  // one, so the upload is allowed).
+  const [boxFile, setBoxFile] = useState<File | null>(null);
+  const [boxPreview, setBoxPreview] = useState<string | null>(null);
+  const [urlPreviewBroken, setUrlPreviewBroken] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -123,6 +132,32 @@ export function AddItemPage() {
 
   function set<K extends keyof typeof EMPTY>(key: K, value: (typeof EMPTY)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  // Object URLs are revoked on swap and on unmount so previews never leak.
+  useEffect(() => {
+    return () => {
+      if (boxPreview) URL.revokeObjectURL(boxPreview);
+    };
+  }, [boxPreview]);
+
+  function onPickBoxPhoto(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // allow re-picking the same file
+    if (!file) return;
+    if (boxPreview) URL.revokeObjectURL(boxPreview);
+    setBoxFile(file);
+    try {
+      setBoxPreview(URL.createObjectURL(file));
+    } catch {
+      setBoxPreview(null); // preview is cosmetic; the file still uploads
+    }
+  }
+
+  function onClearBoxPhoto() {
+    if (boxPreview) URL.revokeObjectURL(boxPreview);
+    setBoxPreview(null);
+    setBoxFile(null);
   }
 
   async function onFetchUrl() {
@@ -195,6 +230,17 @@ export function AddItemPage() {
     try {
       const item = await addItem(body);
       if (addTo) localStorage.setItem(ADD_TO_KEY, addTo);
+      if (boxFile) {
+        try {
+          await uploadPuzzleImage(item.puzzle.id, boxFile);
+        } catch {
+          // The puzzle is saved; its photo can be re-uploaded from the item
+          // page's catalog-entry section. Tell the user instead of failing
+          // the whole add.
+          navigate(`/items/${item.id}`, { state: { imageUploadFailed: true } });
+          return;
+        }
+      }
       navigate(`/items/${item.id}`);
     } catch (err) {
       if (isNetworkError(err)) {
@@ -226,7 +272,7 @@ export function AddItemPage() {
           Paste a store link (optional)
           <div className="form-row">
             <input
-              type="url"
+              type="text"
               inputMode="url"
               value={storeUrl}
               onChange={(e) => setStoreUrl(e.target.value)}
@@ -329,6 +375,57 @@ export function AddItemPage() {
               placeholder="70 x 50 cm"
             />
           </label>
+        </div>
+        {/* Box image (v0.18): snap the box right here — phone cameras offer
+            themselves through accept="image/*". The photo is held locally
+            with a preview and uploads to the new catalog entry on save; an
+            image URL works too (the store-link lookup prefill lands here). */}
+        <div className="add-image-block">
+          <span className="muted">Box image (optional)</span>
+          <div className="form-row">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => fileRef.current?.click()}
+            >
+              {boxFile ? "Replace photo" : "Pick photo"}
+            </button>
+            {boxFile ? (
+              <button type="button" className="btn btn-secondary" onClick={onClearBoxPhoto}>
+                Remove
+              </button>
+            ) : null}
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => onPickBoxPhoto(e)}
+            data-testid="box-photo-input"
+          />
+          <label>
+            Image URL
+            <input
+              type="text"
+              inputMode="url"
+              value={form.image_url}
+              onChange={(e) => {
+                set("image_url", e.target.value);
+                setUrlPreviewBroken(false);
+              }}
+              placeholder="https://… (or add a photo above)"
+            />
+          </label>
+          {boxPreview || (form.image_url.trim() && !urlPreviewBroken) ? (
+            <img
+              className="add-image-preview"
+              src={(boxPreview ?? form.image_url.trim()) as string}
+              alt="Box preview"
+              data-testid="box-photo-preview"
+              onError={() => setUrlPreviewBroken(true)}
+            />
+          ) : null}
         </div>
         <div className="form-row">
           <label>

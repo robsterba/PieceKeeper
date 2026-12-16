@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
 import { confirmPuzzle } from "../api/catalog";
@@ -30,8 +30,14 @@ import { useSuggestions } from "../hooks/useSuggestions";
 export function ItemDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const suggestions = useSuggestions();
+  // v0.18: the add form passes this after a saved puzzle whose box photo
+  // failed to upload — the puzzle must not look lost.
+  const [imageNotice, setImageNotice] = useState(
+    () => (location.state as { imageUploadFailed?: boolean } | null)?.imageUploadFailed ?? false,
+  );
   const [item, setItem] = useState<CollectionItemOut | null>(null);
   const [completions, setCompletions] = useState<CompletionOut[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +68,14 @@ export function ItemDetailPage() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // Clear the one-time notice from history state so reloads/back don't
+  // resurrect it; the local copy above already carries it for this view.
+  useEffect(() => {
+    if ((location.state as { imageUploadFailed?: boolean } | null)?.imageUploadFailed) {
+      void navigate(location.pathname, { replace: true });
+    }
+  }, [location.state, location.pathname, navigate]);
 
   async function changeStatus(next: ItemStatus) {
     if (!item) return;
@@ -181,6 +195,20 @@ export function ItemDetailPage() {
   return (
     <div className="page page-narrow">
       <SuggestionLists suggestions={suggestions} />
+      {imageNotice ? (
+        <p className="form-error" role="alert" data-testid="image-upload-notice">
+          The puzzle saved, but its box photo did not upload — retry from the
+          Catalog entry section below.
+          <button
+            type="button"
+            className="star-clear"
+            onClick={() => setImageNotice(false)}
+            style={{ marginLeft: 8 }}
+          >
+            Dismiss
+          </button>
+        </p>
+      ) : null}
       <div className="page-head">
         <div>
           <Link to="/" className="back-link">Collection</Link>

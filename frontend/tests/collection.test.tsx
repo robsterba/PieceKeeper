@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import { StatusBadge } from "../src/components/StatusBadge";
 import { ItemCard } from "../src/components/ItemCard";
 import { CollectionPage } from "../src/pages/CollectionPage";
 import { AddItemPage } from "../src/pages/AddItemPage";
+import { ItemDetailPage } from "../src/pages/ItemDetailPage";
 import { LogCompletionPage } from "../src/pages/LogCompletionPage";
 import { StatsPage } from "../src/pages/StatsPage";
 import { clearSuggestionsCache } from "../src/hooks/useSuggestions";
@@ -28,8 +29,25 @@ vi.mock("../src/api/collection", async (importOriginal) => {
     fetchStatsSummary: vi.fn(),
     downloadExport: vi.fn(),
     getItem: vi.fn(),
+    listCompletions: vi.fn(),
     logCompletion: vi.fn(),
     fetchSuggestions: vi.fn(),
+  };
+});
+
+vi.mock("../src/api/catalog", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/api/catalog")>();
+  return {
+    ...actual,
+    uploadPuzzleImage: vi.fn(),
+  };
+});
+
+vi.mock("../src/api/photos", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/api/photos")>();
+  return {
+    ...actual,
+    listPhotos: vi.fn(),
   };
 });
 
@@ -38,9 +56,12 @@ import {
   fetchStatsSummary,
   fetchSuggestions,
   getItem,
+  listCompletions,
   listItems,
   logCompletion,
 } from "../src/api/collection";
+import { uploadPuzzleImage } from "../src/api/catalog";
+import { listPhotos } from "../src/api/photos";
 
 function makeItem(
   overrides: Partial<CollectionItemOut> = {},
@@ -97,6 +118,9 @@ beforeEach(() => {
   // The suggestion datalists fetch once per session; default to an empty
   // vocabulary unless a test says otherwise.
   vi.mocked(fetchSuggestions).mockResolvedValue({ tags: [], locations: [], borrowers: [] });
+  vi.mocked(uploadPuzzleImage).mockReset();
+  vi.mocked(listPhotos).mockReset().mockResolvedValue([]);
+  vi.mocked(listCompletions).mockReset().mockResolvedValue([]);
 });
 
 describe("formatDuration", () => {
@@ -430,5 +454,88 @@ describe("AddItemPage suggestion datalists (v0.17)", () => {
     expect(await screen.findByLabelText(/^brand \*/i)).toBeVisible();
     expect(document.querySelector("#pk-locations")).not.toBeNull();
     expect(document.querySelector("#pk-locations option")).toBeNull();
+  });
+});
+
+describe("AddItemPage box photo (v0.18)", () => {
+  function renderAddFlow() {
+    return render(
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/items/new"]}>
+            <Routes>
+              <Route path="/items/new" element={<AddItemPage />} />
+              <Route path="/items/:id" element={<ItemDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>,
+    );
+  }
+
+  async function fillAndPick(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText(/^brand \*/i), "Ravensburger");
+    await user.type(screen.getByLabelText(/^title \*/i), "Blossom Bounty");
+    await user.type(screen.getByLabelText(/^pieces \*/i), "1000");
+    const file = new File(["box"], "box.png", { type: "image/png" });
+    fireEvent.change(screen.getByTestId("box-photo-input"), { target: { files: [file] } });
+    return file;
+  }
+
+  it("uploads the picked photo to the new catalog entry after saving", async () => {
+    vi.mocked(addItem).mockResolvedValue(makeItem());
+    vi.mocked(getItem).mockResolvedValue(makeItem());
+    vi.mocked(uploadPuzzleImage).mockResolvedValue(makeItem().puzzle);
+    const user = userEvent.setup();
+    renderAddFlow();
+
+    const file = await fillAndPick(user);
+    // The picker reflects the choice (preview object URLs are jsdom-less;
+    // the button label is the observable).
+    expect(screen.getByRole("button", { name: "Replace photo" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /add to collection/i }));
+
+    await waitFor(() => expect(addItem).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(uploadPuzzleImage).toHaveBeenCalledWith("puzzle-1", file),
+    );
+    // Navigation still lands on the item page.
+    expect(await screen.findByRole("heading", { name: "Blossom Bounty" })).toBeVisible();
+    expect(screen.queryByTestId("image-upload-notice")).toBeNull();
+  });
+
+  it("keeps the saved puzzle and says so when the photo upload fails", async () => {
+    vi.mocked(addItem).mockResolvedValue(makeItem());
+    vi.mocked(getItem).mockResolvedValue(makeItem());
+    vi.mocked(uploadPuzzleImage).mockRejectedValue(new ApiError(413, "Photo too large"));
+    const user = userEvent.setup();
+    renderAddFlow();
+
+    await fillAndPick(user);
+    await user.click(screen.getByRole("button", { name: /add to collection/i }));
+
+    const notice = await screen.findByTestId("image-upload-notice");
+    expect(notice).toHaveTextContent(/box photo did not upload/i);
+    // The puzzle is there — the add was not lost.
+    expect(screen.getByRole("heading", { name: "Blossom Bounty" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByTestId("image-upload-notice")).toBeNull();
+  });
+
+  it("saves without a photo and leaves the upload endpoint untouched", async () => {
+    vi.mocked(addItem).mockResolvedValue(makeItem());
+    vi.mocked(getItem).mockResolvedValue(makeItem());
+    const user = userEvent.setup();
+    renderAddFlow();
+
+    await user.type(screen.getByLabelText(/^brand \*/i), "Ravensburger");
+    await user.type(screen.getByLabelText(/^title \*/i), "Blossom Bounty");
+    await user.type(screen.getByLabelText(/^pieces \*/i), "1000");
+    await user.click(screen.getByRole("button", { name: /add to collection/i }));
+
+    expect(await screen.findByRole("heading", { name: "Blossom Bounty" })).toBeVisible();
+    expect(uploadPuzzleImage).not.toHaveBeenCalled();
   });
 });

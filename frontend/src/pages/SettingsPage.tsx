@@ -264,7 +264,9 @@ export function SettingsPage() {
   const { darkVariant, setDarkVariant } = useTheme();
 
   return (
-    <>
+    /* settings-page carries the compact density pass (v0.18), matching the
+     * admin area's padding and spacing. */
+    <div className="settings-page">
       <div className="card settings-section">
         <h1>Settings</h1>
         <h2>Preferred dark variant</h2>
@@ -297,6 +299,6 @@ export function SettingsPage() {
       <MspPanel />
       <QuickAddSection />
       <DataSection />
-    </>
+    </div>
   );
 }

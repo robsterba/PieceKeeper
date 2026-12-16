@@ -340,7 +340,7 @@ main {
 .collection-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  gap: 8px;
 }
 
 .item-card {
@@ -352,7 +352,7 @@ main {
   border-left: 4px solid var(--border-default);
   border-radius: 8px;
   box-shadow: var(--shadow-sm);
-  padding: 16px;
+  padding: 10px;
   transition: box-shadow 0.15s ease, transform 0.15s ease;
 }
 .item-card:hover { box-shadow: var(--shadow-md); }
@@ -377,7 +377,7 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 4px;
   font-size: 0.85rem;
   color: var(--text-secondary);
 }
@@ -403,7 +403,7 @@ main {
   object-fit: cover;
   display: block;
 }
-.item-card-body { padding: 10px 12px 12px; }
+.item-card-body { padding: 8px 10px 10px; }
 
 /* Covers view (v0.9.0): the minimized grid — only the box image, tighter
    tiles, with a completed badge overlaid on solved puzzles. */
@@ -514,6 +514,20 @@ main {
   color: var(--text-secondary);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* Add form box-image picker (v0.18): photo button + URL field + preview. */
+.add-image-block { display: flex; flex-direction: column; gap: 6px; }
+.add-image-block .form-row .btn { flex: none; }
+/* Fixed height so the bitmap arriving can't shift the layout under a
+   pointer mid-click (e2e url-add flake) or push the submit button around. */
+.add-image-preview {
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 8px;
+  align-self: flex-start;
+  background: var(--bg-inset);
 }
 
 .completion-list { list-style: none; margin: 0; padding: 0; }
@@ -883,13 +897,21 @@ main {
 }
 
 /* Admin area (v0.11.0): a density pass — the triage screens are working
- * views, so padding trims ~40–50% against the app's default cards. */
-.admin-page .card { padding: 10px; }
-.admin-page .settings-section { gap: 5px; }
-.admin-page h1 { font-size: 1.25rem; margin: 0; }
-.admin-page h2 { font-size: 1.1rem; margin: 0 0 2px; }
-.admin-page h3 { font-size: 0.95rem; margin: 8px 0 3px; }
-.admin-page .form-hint { margin: 0; }
+ * views, so padding trims ~40–50% against the app's default cards.
+ * v0.18: the settings page adopts the same compact rhythm. */
+.admin-page .card,
+.settings-page .card { padding: 10px; }
+.admin-page .settings-section,
+.settings-page .settings-section { gap: 5px; }
+.admin-page h1,
+.settings-page h1 { font-size: 1.25rem; margin: 0; }
+.admin-page h2,
+.settings-page h2 { font-size: 1.1rem; margin: 0 0 2px; }
+.admin-page h3,
+.settings-page h3 { font-size: 0.95rem; margin: 8px 0 3px; }
+.admin-page .form-hint,
+.settings-page .form-hint { margin: 0; }
+.settings-page .choice-row { padding: 5px 10px; }
 .admin-page .admin-user-row { padding: 4px 10px; }
 .admin-page .feedback-entry { padding: 5px 10px; gap: 2px; }
 .admin-page .moderation-row { padding: 5px 0; }

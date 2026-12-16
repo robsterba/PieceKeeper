@@ -24,6 +24,10 @@ community puzzle catalog.
   views
 - Loans: who borrowed what, and for how long
 - Box images and detail images; CSV import and export live in Settings
+- Box photo in the add screen: when a scan (or URL lookup) finds nothing,
+  pick or paste an image while adding — it uploads with the new catalog
+  entry, no second trip through edit; if the upload fails after saving,
+  the item page offers a retry from the catalog entry section
 - Add by URL: paste a store product link and the add form prefills as an
   unverified hint (JSON-LD → OpenGraph → heuristics, SSRF-guarded fetch);
   a store-published EAN composes with the barcode pipeline like a scan,
