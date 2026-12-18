@@ -7,7 +7,7 @@ import { AuthProvider } from "../src/auth/AuthContext";
 import { ThemeProvider } from "../src/theme/ThemeContext";
 import { StatusBadge } from "../src/components/StatusBadge";
 import { ItemCard } from "../src/components/ItemCard";
-import { CollectionPage } from "../src/pages/CollectionPage";
+import { CollectionPage, parsePiecesFilter } from "../src/pages/CollectionPage";
 import { AddItemPage } from "../src/pages/AddItemPage";
 import { ItemDetailPage } from "../src/pages/ItemDetailPage";
 import { LogCompletionPage } from "../src/pages/LogCompletionPage";
@@ -132,6 +132,26 @@ describe("formatDuration", () => {
   });
 });
 
+describe("parsePiecesFilter (v0.18)", () => {
+  it("reads a bare number as that exact size", () => {
+    expect(parsePiecesFilter("1000")).toEqual({ min: 1000, max: 1000 });
+  });
+
+  it("reads ranges, floors, and ceilings with tolerant spacing", () => {
+    expect(parsePiecesFilter("500-2000")).toEqual({ min: 500, max: 2000 });
+    expect(parsePiecesFilter("500 – 2000")).toEqual({ min: 500, max: 2000 });
+    expect(parsePiecesFilter("1500+")).toEqual({ min: 1500 });
+    expect(parsePiecesFilter("1000-")).toEqual({ min: 1000 });
+    expect(parsePiecesFilter("<500")).toEqual({ max: 500 });
+    expect(parsePiecesFilter("≤ 500")).toEqual({ max: 500 });
+  });
+
+  it("applies no bound to empty or unrecognized input", () => {
+    expect(parsePiecesFilter("")).toEqual({});
+    expect(parsePiecesFilter("between five and ten")).toEqual({});
+  });
+});
+
 describe("StatusBadge", () => {
   it("renders the friendly label for every status", () => {
     for (const [status, label] of [
@@ -214,15 +234,35 @@ describe("CollectionPage", () => {
     expect(screen.getAllByRole("link", { name: /add puzzle/i }).length).toBeGreaterThanOrEqual(2);
   });
 
-  it("passes piece-count bounds to the API", async () => {
+  it("passes piece-count bounds to the API from the consolidated sheet", async () => {
     vi.mocked(listItems).mockResolvedValue({ items: [], total: 0 });
     const user = userEvent.setup();
     renderPage(<CollectionPage />);
-    await user.type(screen.getByLabelText(/minimum piece count/i), "500");
-    await user.type(screen.getByLabelText(/maximum piece count/i), "1000");
+    // The sheet starts collapsed; the toggle shows how to reach the field.
+    expect(screen.queryByLabelText("Pieces")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /filters/i }));
+    await user.type(screen.getByLabelText("Pieces"), "500-1000");
     await waitFor(() => {
       expect(listItems).toHaveBeenLastCalledWith(
         expect.objectContaining({ min_pieces: 500, max_pieces: 1000 }),
+      );
+    });
+  });
+
+  it("counts active sheet filters on the toggle and clears them", async () => {
+    vi.mocked(listItems).mockResolvedValue({ items: [], total: 0 });
+    const user = userEvent.setup();
+    renderPage(<CollectionPage />);
+    const toggle = screen.getByRole("button", { name: /filters/i });
+    await user.click(toggle);
+    await user.selectOptions(screen.getByLabelText("Status"), "wishlist");
+    await user.type(screen.getByLabelText("Pieces"), "1000");
+    expect(toggle).toHaveTextContent("Filters (2)");
+    await user.click(screen.getByRole("button", { name: /clear filters/i }));
+    expect(toggle).toHaveTextContent("Filters");
+    await waitFor(() => {
+      expect(listItems).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "", min_pieces: undefined, max_pieces: undefined }),
       );
     });
   });

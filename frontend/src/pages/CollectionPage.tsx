@@ -19,6 +19,28 @@ import { flushQueue, getQueuedAdds } from "../offline/queue";
 const PAGE_SIZE = 24;
 const VIEW_KEY = "piecekeeper-collection-view";
 
+/** One box for the piece-count filter (v0.18): "1000" is that exact size,
+ * "500–2000" a range, "1500+" a floor, "<500" a ceiling. Anything the user
+ * types that does not parse applies no bound, so a typo never silently
+ * empties the grid. */
+export function parsePiecesFilter(text: string): { min?: number; max?: number } {
+  const s = text.replace(/[–—]/g, "-").replace(/≤/g, "<").replace(/\s+/g, "");
+  const exact = /^(\d+)$/.exec(s);
+  if (exact) return { min: Number(exact[1]), max: Number(exact[1]) };
+  const range = /^(\d*)-(\d*)$/.exec(s);
+  if (range && (range[1] || range[2])) {
+    return {
+      ...(range[1] ? { min: Number(range[1]) } : {}),
+      ...(range[2] ? { max: Number(range[2]) } : {}),
+    };
+  }
+  const floor = /^(\d+)\+$/.exec(s);
+  if (floor) return { min: Number(floor[1]) };
+  const ceiling = /^<(\d+)$/.exec(s);
+  if (ceiling) return { max: Number(ceiling[1]) };
+  return {};
+}
+
 export function CollectionPage() {
   const [items, setItems] = useState<CollectionItemOut[]>([]);
   const [total, setTotal] = useState(0);
@@ -46,23 +68,27 @@ export function CollectionPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [tag, setTag] = useState("");
-  // Piece-count bounds (v0.9.x): a dedicated numeric filter — "find the
-  // 1000-piece puzzles in the closet". Empty means unbounded.
-  const [minPieces, setMinPieces] = useState("");
-  const [maxPieces, setMaxPieces] = useState("");
+  // Piece-count filter (v0.9.x) collapsed to one box (v0.18); see
+  // parsePiecesFilter for the syntax it accepts.
+  const [pieces, setPieces] = useState("");
   const [sort, setSort] = useState<CollectionSort>("created_desc");
   const [offset, setOffset] = useState(0);
+  // Filter consolidation (v0.18): status, pieces, tag, and sort live behind
+  // one toggle so the bar itself is a search box, the toggle, and the view
+  // switch — no more multi-row wraps on phones.
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      const bounds = parsePiecesFilter(pieces);
       const page = await listItems({
         q,
         status,
         tag,
-        min_pieces: minPieces ? Number(minPieces) : undefined,
-        max_pieces: maxPieces ? Number(maxPieces) : undefined,
+        min_pieces: bounds.min,
+        max_pieces: bounds.max,
         sort,
         limit: PAGE_SIZE,
         offset,
@@ -74,7 +100,7 @@ export function CollectionPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, status, tag, minPieces, maxPieces, sort, offset]);
+  }, [q, status, tag, pieces, sort, offset]);
 
   useEffect(() => {
     void load();
@@ -118,7 +144,8 @@ export function CollectionPage() {
     return () => window.removeEventListener("online", onOnline);
   }, [syncQueue]);
 
-  const hasFilters = q !== "" || status !== "" || tag !== "" || minPieces !== "" || maxPieces !== "";
+  const hasFilters = q !== "" || status !== "" || tag !== "" || pieces !== "";
+  const activeFilters = (status ? 1 : 0) + (tag ? 1 : 0) + (pieces ? 1 : 0);
   const page = Math.floor(offset / PAGE_SIZE) + 1;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -161,6 +188,8 @@ export function CollectionPage() {
         </p>
       ) : null}
 
+      {/* One compact bar (v0.18): search, the collapsed Filters sheet, and
+          the view switch. Status, pieces, tag, and sort live in the sheet. */}
       <div className="filter-bar">
         <input
           type="search"
@@ -169,50 +198,15 @@ export function CollectionPage() {
           onChange={(event) => setQ(event.target.value)}
           aria-label="Search collection"
         />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
-          <option value="">All statuses</option>
-          {ITEM_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
-        <input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          placeholder="Min pieces"
-          value={minPieces}
-          onChange={(event) => setMinPieces(event.target.value)}
-          aria-label="Minimum piece count"
-        />
-        <input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          placeholder="Max pieces"
-          value={maxPieces}
-          onChange={(event) => setMaxPieces(event.target.value)}
-          aria-label="Maximum piece count"
-        />
-        <select
-          value={sort}
-          onChange={(e) => setSort(e.target.value as CollectionSort)}
-          aria-label="Sort order"
+        <button
+          type="button"
+          className={`btn btn-secondary btn-small filter-toggle${filtersOpen ? " active" : ""}`}
+          aria-expanded={filtersOpen}
+          aria-controls="collection-filters"
+          onClick={() => setFiltersOpen((open) => !open)}
         >
-          <option value="created_desc">Newest first</option>
-          <option value="created_asc">Oldest first</option>
-          <option value="title_asc">Title A-Z</option>
-          <option value="pieces_desc">Most pieces</option>
-          <option value="pieces_asc">Fewest pieces</option>
-        </select>
-        <input
-          type="text"
-          placeholder="Tag"
-          value={tag}
-          onChange={(e) => setTag(e.target.value)}
-          aria-label="Filter by tag"
-        />
+          Filters{activeFilters ? ` (${activeFilters})` : ""}
+        </button>
         <div className="view-toggle" role="group" aria-label="Collection view">
           <button
             type="button"
@@ -239,6 +233,76 @@ export function CollectionPage() {
             Table
           </button>
         </div>
+
+        {filtersOpen ? (
+          <>
+            {/* Transparent layer: any tap outside the sheet closes it. */}
+            <div
+              className="filters-backdrop"
+              aria-hidden="true"
+              onClick={() => setFiltersOpen(false)}
+            />
+            <div
+              className="filters-pop"
+              id="collection-filters"
+              role="group"
+              aria-label="Collection filters"
+            >
+              <label>
+                Status
+                <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                  <option value="">All statuses</option>
+                  {ITEM_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Pieces
+                <input
+                  type="text"
+                  placeholder="1000 · 500–2000 · 1500+ · <500"
+                  value={pieces}
+                  onChange={(e) => setPieces(e.target.value)}
+                />
+              </label>
+              <label>
+                Tag
+                <input
+                  type="text"
+                  placeholder="Tag"
+                  value={tag}
+                  onChange={(e) => setTag(e.target.value)}
+                />
+              </label>
+              <label>
+                Sort
+                <select value={sort} onChange={(e) => setSort(e.target.value as CollectionSort)}>
+                  <option value="created_desc">Newest first</option>
+                  <option value="created_asc">Oldest first</option>
+                  <option value="title_asc">Title A-Z</option>
+                  <option value="pieces_desc">Most pieces</option>
+                  <option value="pieces_asc">Fewest pieces</option>
+                </select>
+              </label>
+              {activeFilters ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={() => {
+                    setStatus("");
+                    setTag("");
+                    setPieces("");
+                  }}
+                >
+                  Clear filters
+                </button>
+              ) : null}
+            </div>
+          </>
+        ) : null}
       </div>
 
       {error ? <p className="form-error" role="alert">{error}</p> : null}

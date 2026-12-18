@@ -309,32 +309,42 @@ main {
 
 /* Filter bar */
 .filter-bar {
+  position: relative; /* anchors the filters sheet */
   display: flex;
   flex-wrap: wrap; /* small screens wrap; desktop sizes below fit one row */
   align-items: center;
   gap: 8px;
   margin-bottom: 16px;
 }
-/* One compact row: the search field soaks up the spare width; every other
-   control keeps just enough room for its content (accessible names live
-   in the aria-labels, so short widths lose nothing). */
+/* One compact row (v0.18): the search field soaks up the spare width; the
+   Filters toggle and the view switch keep just enough room for their
+   content. Everything else lives in the collapsible sheet. */
 .filter-bar input[type="search"] {
   flex: 1 1 150px;
   min-width: 130px;
 }
-.filter-bar input[type="number"] {
-  flex: 0 0 auto;
-  width: 88px;
-  min-width: 0;
+.filter-toggle.active {
+  border-color: var(--accent);
+  color: var(--accent);
 }
-.filter-bar input[type="text"] {
-  flex: 0 1 110px;
-  min-width: 0;
+.filters-backdrop { position: fixed; inset: 0; z-index: 15; }
+.filters-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+  text-align: left;
 }
-.filter-bar select {
-  flex: 0 0 auto;
-  min-width: 0;
-}
+.filters-pop .btn { align-self: flex-start; }
 
 /* Collection grid */
 .collection-grid {

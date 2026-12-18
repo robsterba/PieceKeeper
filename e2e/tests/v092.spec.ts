@@ -97,15 +97,22 @@ test.describe("v0.9.2: quick wins", () => {
     await addItem(request, user.accessToken, `${marker} Big`, 1500);
     await loginViaUi(page, user.email, user.password);
 
+    const piecesFilter = page.getByLabel("Pieces", { exact: true });
     // Lower bound: the 500-piece puzzle drops out.
-    await page.getByLabel("Minimum piece count").fill("1000");
+    await page.getByRole("button", { name: /filters/i }).click();
+    await piecesFilter.fill("1000+");
     await expect(page.locator(".item-card")).toHaveCount(2);
     await expect(page.locator(".item-card").filter({ hasText: "Wee" })).toHaveCount(0);
 
-    // Upper bound narrows to the single in-range puzzle.
-    await page.getByLabel("Maximum piece count").fill("1200");
+    // A range narrows to the single in-range puzzle.
+    await piecesFilter.fill("1000-1200");
     await expect(page.locator(".item-card")).toHaveCount(1);
     await expect(page.locator(".item-card").filter({ hasText: "Mid" })).toHaveCount(1);
+
+    // A bare number is an exact-size match.
+    await piecesFilter.fill("1500");
+    await expect(page.locator(".item-card")).toHaveCount(1);
+    await expect(page.locator(".item-card").filter({ hasText: "Big" })).toBeVisible();
   });
 
   test("Quick Add shows the chosen panels and the old path redirects", async ({
