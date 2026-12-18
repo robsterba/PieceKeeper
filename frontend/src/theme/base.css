@@ -99,6 +99,13 @@ input, select, textarea {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+/* Icon + text nav (v0.19): the icons are decorative; every control keeps
+   its accessible name. Phones hide the text spans — the icons carry the
+   header alone so the actions stop wrapping. */
+.nav-link { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 480px) {
+  .header-actions .nav-text { display: none; }
+}
 
 .app-title {
   color: var(--text-primary);

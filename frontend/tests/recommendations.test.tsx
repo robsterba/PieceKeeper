@@ -195,7 +195,7 @@ describe("AppShell", () => {
         </AuthProvider>
       </ThemeProvider>,
     );
-    expect(await screen.findByText("Collection")).toHaveAttribute("href", "/");
-    expect(await screen.findByText("Discover")).toHaveAttribute("href", "/discover");
+    expect(await screen.findByRole("link", { name: "Collection" })).toHaveAttribute("href", "/");
+    expect(await screen.findByRole("link", { name: "Discover" })).toHaveAttribute("href", "/discover");
   });
 });

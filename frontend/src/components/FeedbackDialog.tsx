@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { ApiError } from "../api/client";
 import { submitFeedback, type FeedbackKind } from "../api/feedback";
+import { MessageIcon } from "./icons";
 
 const KIND_LABELS: Record<FeedbackKind, string> = {
   bug: "Something is broken",
@@ -47,10 +48,12 @@ export function FeedbackDialog() {
     <>
       <button
         type="button"
-        className="btn-secondary btn"
+        className="btn-secondary btn nav-link"
+        aria-label="Feedback"
         onClick={() => setOpen(true)}
       >
-        Feedback
+        <MessageIcon />
+        <span className="nav-text">Feedback</span>
       </button>
       {open ? (
         <div
