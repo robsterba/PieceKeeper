@@ -145,6 +145,54 @@ describe("MiniCard (covers view)", () => {
     expect(screen.getByRole("img", { name: "Ravensburger Blossom Bounty" })).toBeVisible();
     expect(screen.queryByRole("img", { name: "Completed" })).toBeNull();
   });
+
+  it("draws one colored check per household member who finished it (v0.20)", () => {
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+          <MiniCard
+            item={makeItem(
+              {
+                status: "completed",
+                household: [
+                  { user_id: "u-rob", display_name: "Rob", last_finished_at: "2026-12-01", completions_count: 1, color: "blue" },
+                  { user_id: "u-sam", display_name: "Sam", last_finished_at: "2026-12-02", completions_count: 1, color: "purple" },
+                ],
+              },
+              { image_url: "https://example.com/box.jpg" },
+            )}
+          />
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    const rob = screen.getByRole("img", { name: "Completed by Rob" });
+    const sam = screen.getByRole("img", { name: "Completed by Sam" });
+    expect(rob).toHaveStyle({ background: "var(--member-blue)" });
+    expect(sam).toHaveStyle({ background: "var(--member-purple)" });
+  });
+
+  it("renders the default green for members without a chosen color", () => {
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+          <MiniCard
+            item={makeItem(
+              {
+                status: "completed",
+                household: [
+                  { user_id: "u-rob", display_name: "Rob", last_finished_at: "2026-12-01", completions_count: 1, color: null },
+                ],
+              },
+              { image_url: "https://example.com/box.jpg" },
+            )}
+          />
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    expect(screen.getByRole("img", { name: "Completed by Rob" })).toHaveStyle({
+      background: "var(--success-strong)",
+    });
+  });
 });
 
 describe("CollectionPage view toggle", () => {

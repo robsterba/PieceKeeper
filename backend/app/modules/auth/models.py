@@ -9,6 +9,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
+# Member check colors (v0.20): the palette household members pick from so the
+# per-person completed checks on the covers view stay readable. Keys, not
+# hex values — the frontend maps each key to a theme token; the backend only
+# stores and echoes the choice. "green" matches the default look so picking
+# it explicitly is the same as never choosing one.
+MEMBER_COLORS = ("green", "blue", "purple", "rose", "amber", "teal")
+
 
 class User(SQLAlchemyBaseUserTableUUID, Base):
     """User account. Table name and auth columns come from fastapi-users."""
@@ -27,6 +34,11 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
     # Household feature (v0.8.0): chips say "Sam", not an email. Nullable —
     # read paths fall back to the email local-part until set.
     display_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Member check color (v0.20): one palette key per person, shown on their
+    # completed checks across every household they are in. Nullable — unset
+    # renders the default green check. One color per user, not per
+    # membership: "Rob is blue" should read the same on every screen.
+    color: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class RefreshToken(Base):

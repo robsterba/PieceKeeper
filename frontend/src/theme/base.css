@@ -274,6 +274,17 @@ main {
 
 /* Household members (v0.8.0 settings) */
 .member-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+/* Check color picker (v0.20): swatch radios in the Settings profile card. */
+.color-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.color-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 0 0 2px var(--bg-page);
+}
+.color-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--bg-page), 0 0 0 4px var(--accent); }
 .member-row {
   display: flex;
   flex-wrap: wrap;
@@ -440,11 +451,16 @@ main {
 .mini-card .item-card-image { border-radius: 0; }
 /* Solid check mark over the cover: the overlay-strength success green with
    the page background as the mark and a thin page-colored ring, so it
-   stays legible over any box art in every theme. */
-.mini-card-badge {
+   stays legible over any box art in every theme. v0.20: one badge per
+   household member who finished it, stacked avatar-style so any household
+   size fits the tile. */
+.mini-card-badges {
   position: absolute;
   left: 6px;
   bottom: 6px;
+  display: flex;
+}
+.mini-card-badge {
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -455,6 +471,19 @@ main {
   color: var(--bg-page);
   box-shadow: 0 0 0 2px var(--bg-page), var(--shadow-sm);
 }
+.mini-card-badges .mini-card-badge + .mini-card-badge { margin-left: -8px; }
+/* Member color dots (v0.20): the lead-in dot on completed-by chips, member
+   lists, and the picker — the same palette as the covers-view checks. */
+.member-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+  background: var(--success-strong);
+}
+.completed-by-member { white-space: nowrap; }
 .mini-card-badge svg { width: 13px; height: 13px; display: block; }
 .view-toggle {
   display: flex;

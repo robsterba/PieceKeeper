@@ -97,6 +97,7 @@ async def list_members(
             email=member_user.email,
             role=membership.role,
             share_stats=membership.share_stats,
+            color=member_user.color,
         )
         for membership, member_user in await service.list_members(session, workspace_id)
     ]

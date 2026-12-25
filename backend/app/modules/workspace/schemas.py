@@ -39,6 +39,9 @@ class MemberOut(BaseModel):
     email: str
     role: str
     share_stats: bool
+    # Member check color (v0.20): this member's palette key for the household
+    # card swatches and the covers-view checks. None renders the default green.
+    color: str | None = None
 
 
 class MembershipMeUpdate(BaseModel):

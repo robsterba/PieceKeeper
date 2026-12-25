@@ -6,6 +6,7 @@ import { HouseholdMembers } from "../components/HouseholdMembers";
 import { ImportPanel } from "../components/ImportPanel";
 import { MspPanel } from "../components/MspPanel";
 import { getQuickAddMode, setQuickAddMode, type QuickAddMode } from "../prefs";
+import { MEMBER_COLORS, MEMBER_COLOR_LABELS, memberColorVar } from "../memberColors";
 import { useTheme } from "../theme/ThemeContext";
 import { useAuth } from "../auth/AuthContext";
 import {
@@ -15,12 +16,14 @@ import {
   type WorkspaceOut,
 } from "../api/workspaces";
 
-/** Profile card: the display name household chips and member lists show.
- * Empty means "fall back to the email prefix" — sending an empty string
- * clears it and the backend treats it as unset. */
+/** Profile card: the display name household chips and member lists show, and
+ * the check color (v0.20) — the color of this member's completed checks on a
+ * shared shelf's covers grid. Empty name means "fall back to the email
+ * prefix" — sending null clears it and the backend treats it as unset. */
 function ProfileSection() {
   const { user, updateProfile } = useAuth();
   const [name, setName] = useState(user?.display_name ?? "");
+  const [color, setColor] = useState<string | null>(user?.color ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,10 +34,10 @@ function ProfileSection() {
     setError(null);
     setNotice(null);
     try {
-      await updateProfile({ display_name: name.trim() || null });
-      setNotice("Name saved.");
+      await updateProfile({ display_name: name.trim() || null, color });
+      setNotice("Profile saved.");
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Could not save the name");
+      setError(err instanceof ApiError ? err.detail : "Could not save the profile");
     } finally {
       setBusy(false);
     }
@@ -55,9 +58,30 @@ function ProfileSection() {
           />
         </label>
         <button type="submit" className="btn btn-secondary" disabled={busy}>
-          Save name
+          Save profile
         </button>
       </form>
+      <div className="color-picker" role="radiogroup" aria-label="Check color">
+        <span className="form-hint">Check color:</span>
+        {MEMBER_COLORS.map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={color === key}
+            className="color-swatch"
+            style={{ background: memberColorVar(key) }}
+            title={MEMBER_COLOR_LABELS[key]}
+            data-testid={`color-${key}`}
+            onClick={() => setColor(key)}
+          />
+        ))}
+      </div>
+      <p className="form-hint">
+        Your completed checks on a shared shelf's covers grid use this color,
+        so everyone can see who finished what at a glance. Green is the
+        default look.
+      </p>
       {notice ? (
         <p className="banner banner-ok" role="status">
           {notice}

@@ -105,6 +105,15 @@ variables only.
   --danger:         #D9503F;
   --info:           #3E97D5;
 
+  /* Member check colors (v0.20): per-person solid fills for the covers-view
+     completed checks. Unset color and explicit "green" both render
+     --success-strong (the default look). */
+  --member-blue:    #3E7BD6;
+  --member-purple:  #7C5CD6;
+  --member-rose:    #E0568F;
+  --member-amber:   #E8A23D;
+  --member-teal:    #259685;
+
   /* Elevation & focus */
   --shadow-sm: 0 1px 2px rgba(85, 65, 45, 0.15);
   --shadow-md: 0 4px 12px rgba(85, 65, 45, 0.18);
@@ -195,6 +204,13 @@ variables only.
   --danger:         #EF8585;
   --info:           #A3CEF1;
 
+  /* Member check colors (same brightened palette as the dark theme) */
+  --member-blue:    #6FA8E8;
+  --member-purple:  #A78BFA;
+  --member-rose:    #F27FB0;
+  --member-amber:   #F2C14E;
+  --member-teal:    #4FC3A5;
+
   /* Elevation & focus */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.60);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.70);
@@ -241,6 +257,13 @@ variables only.
   --warning:        #C9A56A;
   --danger:         #C97A7A;
   --info:           #A3CEF1;
+
+  /* Member check colors (brightened for dark backgrounds) */
+  --member-blue:    #6FA8E8;
+  --member-purple:  #A78BFA;
+  --member-rose:    #F27FB0;
+  --member-amber:   #F2C14E;
+  --member-teal:    #4FC3A5;
 
   /* Elevation & focus */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.30);

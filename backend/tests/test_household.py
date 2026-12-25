@@ -520,3 +520,94 @@ async def test_registration_accepts_display_name(api, admin):
     me = await api.patch("/api/v1/users/me", headers=bearer(tokens), json={"display_name": "Rob"})
     assert me.status_code == 200
     assert me.json()["display_name"] == "Rob"
+
+
+# ---- Member check colors (v0.20) --------------------------------------------
+
+
+async def test_member_color_set_validate_and_clear(api, admin):
+    """The Settings picker's backing store: a palette key persists, garbage
+    is rejected, and null clears (back to the default green look)."""
+    user = await invited_user(api, admin, "painter", PASSWORD)
+
+    set_blue = await api.patch(
+        "/api/v1/users/me", headers=bearer(user["tokens"]), json={"color": "blue"}
+    )
+    assert set_blue.status_code == 200, set_blue.text
+    assert set_blue.json()["color"] == "blue"
+
+    me = await api.get("/api/v1/users/me", headers=bearer(user["tokens"]))
+    assert me.json()["color"] == "blue"
+
+    invalid = await api.patch(
+        "/api/v1/users/me", headers=bearer(user["tokens"]), json={"color": "chartreuse"}
+    )
+    assert invalid.status_code == 422
+    # The bad value did not clobber the stored one.
+    assert (await api.get("/api/v1/users/me", headers=bearer(user["tokens"]))).json()[
+        "color"
+    ] == "blue"
+
+    cleared = await api.patch(
+        "/api/v1/users/me", headers=bearer(user["tokens"]), json={"color": None}
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["color"] is None
+
+
+async def test_member_completions_carry_colors(api, admin, household):
+    """Rob is blue, Sam is purple: after each logs a completion, the item's
+    household rows carry their colors — the covers grid draws one colored
+    check per member from exactly this payload."""
+    wife = await household_member(api, admin, household, "sam")
+    rob = household["owner"]
+    household_id = household["workspace"]["id"]
+
+    for tokens, color in ((rob["tokens"], "blue"), (wife["tokens"], "purple")):
+        set_color = await api.patch(
+            "/api/v1/users/me", headers=bearer(tokens), json={"color": color}
+        )
+        assert set_color.status_code == 200, set_color.text
+
+    item = await add_item(api, rob["tokens"], workspace_id=household_id)
+    await log_completion(api, rob["tokens"], item["id"], finished_at="2026-12-01")
+    await log_completion(api, wife["tokens"], item["id"], finished_at="2026-12-02")
+
+    # Item detail and the collection list (what the covers grid consumes).
+    detail = await api.get(f"/api/v1/collection/items/{item['id']}", headers=bearer(rob["tokens"]))
+    listing = await api.get("/api/v1/collection/items", headers=bearer(rob["tokens"]))
+    rows = detail.json()["household"] + next(
+        i["household"] for i in listing.json()["items"] if i["id"] == item["id"]
+    )
+    by_name = {h["display_name"]: h["color"] for h in rows}
+    assert by_name == {"Rob": "blue", "Sam": "purple"}
+
+
+async def test_unset_member_color_is_null_not_garbage(api, admin, household):
+    """Members who never chose a color report null; the UI renders the
+    default green check for them."""
+    rob = household["owner"]
+    household_id = household["workspace"]["id"]
+    item = await add_item(api, rob["tokens"], workspace_id=household_id)
+    await log_completion(api, rob["tokens"], item["id"])
+    detail = await api.get(f"/api/v1/collection/items/{item['id']}", headers=bearer(rob["tokens"]))
+    assert [(h["display_name"], h["color"]) for h in detail.json()["household"]] == [("Rob", None)]
+
+
+async def test_members_list_includes_colors(api, admin, household):
+    """The Settings household card swatches read the member list."""
+    wife = await household_member(api, admin, household, "sam")
+    rob = household["owner"]
+    household_id = household["workspace"]["id"]
+    set_blue = await api.patch(
+        "/api/v1/users/me", headers=bearer(rob["tokens"]), json={"color": "blue"}
+    )
+    assert set_blue.status_code == 200
+
+    members = await api.get(
+        f"/api/v1/workspaces/{household_id}/members", headers=bearer(wife["tokens"])
+    )
+    assert members.status_code == 200
+    by_email = {m["email"]: m["color"] for m in members.json()}
+    assert by_email[rob["user"]["email"]] == "blue"
+    assert by_email[wife["user"]["email"]] is None

@@ -84,6 +84,11 @@ community puzzle catalog.
   speed data, and photos stay private to each member by default
 - The always-visible "Completed by You (Dec 1) · Sam (Dec 28)" indicator shows
   who has finished what — dates only, never times
+- Member check colors: each member picks a color in Settings (a small fixed
+  palette), and the covers grid shows one colored check per person who
+  finished a puzzle — blue and purple side by side answer "who has done this
+  one?" at a glance; the completed-by line and the household card carry the
+  same color dots, and unset members keep the default green
 - Done together? A completion logged with a group size of 2+ marks every
   current household member as completed
 - Opt-in sharing: flip "Shares my stats" and your times and stats unlock for

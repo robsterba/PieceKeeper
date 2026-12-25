@@ -54,6 +54,10 @@ class MemberCompletionOut(BaseModel):
     display_name: str
     last_finished_at: date
     completions_count: int
+    # Member check color (v0.20): this member's palette key, so the covers
+    # grid can draw their completed check in their color. None renders the
+    # default green.
+    color: str | None = None
 
 
 class PhotoOut(BaseModel):

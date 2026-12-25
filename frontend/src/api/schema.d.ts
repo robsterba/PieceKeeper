@@ -1672,6 +1672,8 @@ export interface components {
          *     finished this?" — never includes times; times ride the share_stats opt-in.
          */
         MemberCompletionOut: {
+            /** Color */
+            color?: string | null;
             /** Completions Count */
             completions_count: number;
             /** Display Name */
@@ -1694,6 +1696,8 @@ export interface components {
          *     local-part until the user sets one.
          */
         MemberOut: {
+            /** Color */
+            color?: string | null;
             /** Display Name */
             display_name: string;
             /** Email */
@@ -2534,6 +2538,8 @@ export interface components {
         };
         /** UserRead */
         UserRead: {
+            /** Color */
+            color?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2569,6 +2575,8 @@ export interface components {
         };
         /** UserUpdate */
         UserUpdate: {
+            /** Color */
+            color?: string | null;
             /** Display Name */
             display_name?: string | null;
             /** Email */

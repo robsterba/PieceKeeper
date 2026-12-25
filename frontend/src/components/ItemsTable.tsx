@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 import type { CollectionItemOut } from "../api/collection";
 import { useAuth } from "../auth/AuthContext";
-import { completedByLabel } from "./CompletedBy";
+import { CompletedByNames } from "./CompletedBy";
 import { StatusBadge } from "./StatusBadge";
 
 /** Sort keys the backend supports (list_items order map). */
@@ -107,7 +107,7 @@ export function ItemsTable({
               <td>
                 {item.household.some((member) => member.user_id !== user?.id) ? (
                   <span data-testid="completed-by">
-                    {completedByLabel(item.household, user?.id)}
+                    <CompletedByNames household={item.household} currentUserId={user?.id} />
                   </span>
                 ) : null}
               </td>

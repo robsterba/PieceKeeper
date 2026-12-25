@@ -48,6 +48,7 @@ import {
   updateMyMembership,
 } from "../src/api/workspaces";
 import { addItem, fetchStatsSummary } from "../src/api/collection";
+import { updateMe } from "../src/api/auth";
 
 const USER = {
   id: "user-1",
@@ -406,5 +407,69 @@ describe("StatsPage: member view", () => {
     // "You" switches back to the own view.
     await user.click(screen.getByRole("button", { name: "You" }));
     await waitFor(() => expect(fetchStatsSummary).toHaveBeenCalledWith(undefined));
+  });
+});
+
+// ---- Member check colors (v0.20) --------------------------------------------
+
+
+describe("member check colors", () => {
+  it("leads each completed-by name with the member's color dot", () => {
+    seedSession();
+    renderTree(
+      <ItemCard
+        item={makeItem({
+          household: [
+            { user_id: "user-1", display_name: "Rob", last_finished_at: "2026-12-01", completions_count: 1, color: "blue" },
+            { user_id: "user-2", display_name: "Sam", last_finished_at: "2026-12-02", completions_count: 1, color: "purple" },
+          ],
+        })}
+      />,
+    );
+    const dots = screen
+      .getAllByTestId("completed-by")
+      .flatMap((node) => Array.from(node.querySelectorAll(".member-dot")));
+    expect(dots).toHaveLength(2);
+    expect(dots[0]).toHaveStyle({ background: "var(--member-blue)" });
+    expect(dots[1]).toHaveStyle({ background: "var(--member-purple)" });
+  });
+
+  it("picks a check color in Settings and saves it with the profile", async () => {
+    seedSession();
+    const user = userEvent.setup();
+    vi.mocked(listWorkspaces).mockResolvedValue([PERSONAL]);
+    vi.mocked(updateMe).mockResolvedValue({ ...USER, color: "purple" } as never);
+
+    renderTree(<SettingsPage />);
+    const picker = await screen.findByRole("radiogroup", { name: "Check color" });
+    expect(screen.getByTestId("color-blue")).toHaveAttribute("aria-checked", "false");
+
+    // The harness renders without the app's Protected gate, so the name
+    // state seeds before the session arrives — type it like the user would.
+    await user.type(screen.getByTestId("display-name"), "Rob");
+    await user.click(screen.getByTestId("color-purple"));
+    expect(screen.getByTestId("color-purple")).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+
+    await waitFor(() =>
+      expect(updateMe).toHaveBeenCalledWith({ display_name: "Rob", color: "purple" }),
+    );
+    expect(picker).toBeVisible();
+  });
+
+  it("shows each member's color dot in the household card", async () => {
+    seedSession();
+    vi.mocked(listWorkspaces).mockResolvedValue([PERSONAL, HOUSEHOLD]);
+    vi.mocked(listMembers).mockResolvedValue([
+      { ...ROB_MEMBER, color: "blue" },
+      { ...SAM_MEMBER, color: null },
+    ]);
+
+    renderTree(<SettingsPage />);
+    const members = await screen.findByTestId("household-members");
+    const dots = Array.from(members.querySelectorAll(".member-dot"));
+    expect(dots).toHaveLength(2);
+    expect(dots[0]).toHaveStyle({ background: "var(--member-blue)" });
+    expect(dots[1]).toHaveStyle({ background: "var(--success-strong)" });
   });
 });

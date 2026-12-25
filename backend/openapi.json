@@ -1245,6 +1245,17 @@
       "MemberCompletionOut": {
         "description": "One member's derived completion state on an item (v0.8.0): dates only.\n\nThe always-visible household view that answers \"have one or both of us\nfinished this?\" \u2014 never includes times; times ride the share_stats opt-in.",
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "completions_count": {
             "title": "Completions Count",
             "type": "integer"
@@ -1276,6 +1287,17 @@
       "MemberOut": {
         "description": "One household member. Emails are visible to fellow members (a\nhousehold knows its own people); display_name falls back to the email\nlocal-part until the user sets one.",
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -3274,6 +3296,17 @@
       },
       "UserRead": {
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -3326,6 +3359,18 @@
       },
       "UserUpdate": {
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "display_name": {
             "anyOf": [
               {

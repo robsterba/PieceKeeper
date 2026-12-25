@@ -233,11 +233,12 @@ async def household_summaries(
     for item_id, last_date in (await session.execute(group_stmt)).all():
         group_last[item_id] = last_date
 
-    # Display names for every involved member, in one query.
+    # Display names and check colors for every involved member, in one query.
     involved = {author for (_item, author) in direct} | {
         member for members in members_by_workspace.values() for member in members
     }
     labels: dict[uuid.UUID, str] = {}
+    colors: dict[uuid.UUID, str | None] = {}
     if involved:
         from app.modules.auth.models import User
 
@@ -245,6 +246,7 @@ async def household_summaries(
             (await session.execute(select(User).where(User.id.in_(involved)))).scalars().all()
         ):
             labels[user.id] = workspace_service.member_label(user)
+            colors[user.id] = user.color
 
     result: dict[uuid.UUID, list[MemberCompletionOut]] = {}
     for item in items:
@@ -261,6 +263,7 @@ async def household_summaries(
                     display_name=labels.get(member_id, "Member"),
                     last_finished_at=max(dates),
                     completions_count=own[1] if own is not None else 0,
+                    color=colors.get(member_id),
                 )
             )
         entries.sort(key=lambda entry: entry.display_name.lower())

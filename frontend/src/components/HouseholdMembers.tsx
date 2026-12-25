@@ -7,6 +7,7 @@ import {
   updateMyMembership,
   type MemberOut,
 } from "../api/workspaces";
+import { MemberDot } from "./CompletedBy";
 
 /** One household's management card: who is in it, the invite link, and the
  * share-stats toggle. Only the caller's own row is interactive — sharing is
@@ -108,7 +109,10 @@ export function HouseholdMembers({
           return (
             <li key={member.user_id} className="member-row">
               <div>
-                <strong>{isMe ? `${member.display_name} (you)` : member.display_name}</strong>
+                <strong>
+                  <MemberDot color={member.color} />
+                  {isMe ? `${member.display_name} (you)` : member.display_name}
+                </strong>
                 <span className="muted"> {member.email}</span>
               </div>
               <div className="member-row-actions">
