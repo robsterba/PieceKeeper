@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ApiError } from "../api/client";
-import { formatDuration, listItems, type CollectionItemOut } from "../api/collection";
+import { formatDuration, getItem, listItems, type CollectionItemOut } from "../api/collection";
 import {
   discardTimer,
   formatClock,
@@ -14,6 +14,8 @@ import {
   type TimerStop,
 } from "../api/timers";
 import { useActiveTimer } from "../timers/useActiveTimer";
+import { ReshelvePrompt } from "../components/ReshelvePrompt";
+import { getReshelvePromptEnabled } from "../prefs";
 
 interface FinishedSolve {
   title: string;
@@ -33,6 +35,8 @@ export function TimerPage() {
   const [groupSize, setGroupSize] = useState(1);
   const [notes, setNotes] = useState("");
   const [finished, setFinished] = useState<FinishedSolve | null>(null);
+  // The item behind the just-finished solve, for the reshelve prompt (v0.21).
+  const [reshelveItem, setReshelveItem] = useState<CollectionItemOut | null>(null);
 
   // Keep the screen awake while a solve runs (plan §7 Wake Lock). The timer
   // is server-authoritative, so a missing or released lock is cosmetic.
@@ -131,6 +135,16 @@ export function TimerPage() {
         piecesPerMinute: result.completion.pieces_per_minute,
         groupSize: result.completion.group_size,
       });
+      // Where does it live now? Only when the prompt is enabled — otherwise
+      // the done card stays exactly as it was.
+      setReshelveItem(null);
+      if (getReshelvePromptEnabled()) {
+        try {
+          setReshelveItem(await getItem(current.item_id));
+        } catch {
+          /* the solve is logged; the shelf question can fail independently */
+        }
+      }
     });
 
   if (error) {
@@ -163,6 +177,9 @@ export function TimerPage() {
             <strong>{finished.title}</strong> — {formatDuration(finished.activeSeconds)} active
             time · {finished.piecesPerMinute} pieces/min · {groupLabel(finished.groupSize)}
           </p>
+          {reshelveItem ? (
+            <ReshelvePrompt item={reshelveItem} onDone={() => setReshelveItem(null)} />
+          ) : null}
           <div className="timer-done-actions">
             <Link to="/speed" className="btn">Speed dashboard</Link>
             <button type="button" className="btn btn-secondary" onClick={() => setFinished(null)}>

@@ -265,6 +265,28 @@ describe("SettingsPage: household", () => {
   });
 });
 
+// ---- Reshelve prompt toggle (v0.21) --------------------------------------------
+
+
+describe("SettingsPage: reshelve prompt", () => {
+  it("toggles the after-completion question on and off", async () => {
+    seedSession();
+    vi.mocked(listWorkspaces).mockResolvedValue([PERSONAL]);
+    const user = userEvent.setup();
+    renderTree(<SettingsPage />);
+
+    const toggle = await screen.findByTestId("reshelve-toggle");
+    expect(toggle).toBeChecked(); // on by default: the prompt is the feature
+
+    await user.click(toggle);
+    expect(window.localStorage.getItem("piecekeeper-reshelve-prompt")).toBe("off");
+    expect(screen.getByTestId("reshelve-toggle")).not.toBeChecked();
+
+    await user.click(screen.getByTestId("reshelve-toggle"));
+    expect(window.localStorage.getItem("piecekeeper-reshelve-prompt")).toBe("on");
+  });
+});
+
 // ---- The invite join flow ------------------------------------------------------
 
 

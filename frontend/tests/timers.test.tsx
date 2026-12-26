@@ -34,10 +34,16 @@ vi.mock("../src/api/timers", async (importOriginal) => {
 
 vi.mock("../src/api/collection", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/api/collection")>();
-  return { ...actual, listItems: vi.fn() };
+  return {
+    ...actual,
+    listItems: vi.fn(),
+    getItem: vi.fn(),
+    updateItem: vi.fn(),
+    fetchSuggestions: vi.fn(),
+  };
 });
 
-import { listItems } from "../src/api/collection";
+import { fetchSuggestions, getItem, listItems, updateItem } from "../src/api/collection";
 import {
   fetchActiveTimer,
   fetchSpeedStats,
@@ -220,6 +226,48 @@ describe("TimerPage", () => {
     );
     expect(await screen.findByTestId("timer-done")).toBeTruthy();
     expect(screen.getByText(/33\.33 pieces\/min/)).toBeTruthy();
+  });
+
+  it("asks where the solved puzzle lives and saves the shelf (v0.21)", async () => {
+    vi.mocked(fetchActiveTimer).mockResolvedValue(makeTimer());
+    vi.mocked(stopTimer).mockResolvedValue(makeStopped());
+    vi.mocked(getItem).mockResolvedValue(makeItem({ storage_location: "Coffee table" }));
+    vi.mocked(fetchSuggestions).mockResolvedValue({
+      tags: [],
+      locations: ["Coffee table", "Shelf A", "Loft"],
+      borrowers: [],
+    });
+    renderPage(<TimerPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    await userEvent.click(screen.getByRole("button", { name: /Stop & log solve/i }));
+
+    // The done card carries the reshelve prompt, prefilled with the spot the
+    // puzzle sat in while being solved.
+    expect(await screen.findByTestId("reshelve-prompt")).toBeVisible();
+    expect(screen.getByTestId("reshelve-input")).toHaveValue("Coffee table");
+
+    // One chip tap + save; reusing a known shelf name, not forking it.
+    await userEvent.click(screen.getByRole("button", { name: "Shelf A" }));
+    await userEvent.click(screen.getByRole("button", { name: /Save location/i }));
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-1", { storage_location: "Shelf A" }),
+    );
+    await waitFor(() => expect(screen.queryByTestId("reshelve-prompt")).toBeNull());
+  });
+
+  it("skips the reshelve question when the pref is off", async () => {
+    window.localStorage.setItem("piecekeeper-reshelve-prompt", "off");
+    vi.mocked(fetchActiveTimer).mockResolvedValue(makeTimer());
+    vi.mocked(stopTimer).mockResolvedValue(makeStopped());
+    renderPage(<TimerPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    await userEvent.click(screen.getByRole("button", { name: /Stop & log solve/i }));
+
+    await waitFor(() => expect(screen.getByTestId("timer-done")).toBeTruthy());
+    expect(screen.queryByTestId("reshelve-prompt")).toBeNull();
+    expect(getItem).not.toHaveBeenCalledWith("item-1");
   });
 
   it("tags a competition session when the finish form says so", async () => {

@@ -200,6 +200,9 @@ test.describe("v0.8.0: household catalog", () => {
     await page.getByRole("link", { name: "Log completion" }).click();
     await page.getByLabel("Hours").fill("1");
     await page.getByRole("button", { name: "Log completion" }).click();
+    // The reshelve prompt (v0.21) asks where the puzzle lives now; this
+    // flow keeps the stored location, so Skip lands on the item page.
+    await page.getByRole("button", { name: "Skip" }).click();
     await expect(page.locator(".completion-row")).toHaveCount(1);
     await expect(page.getByTestId("completed-by")).toHaveCount(0);
 
@@ -229,6 +232,9 @@ test.describe("v0.8.0: household catalog", () => {
     await page.getByRole("link", { name: "Log completion" }).click();
     await page.getByLabel("Minutes").fill("30");
     await page.getByRole("button", { name: "Log completion" }).click();
+    // The reshelve prompt (v0.21) asks where the puzzle lives now; this
+    // flow keeps the stored location, so Skip lands on the item page.
+    await page.getByRole("button", { name: "Skip" }).click();
     const indicator = page.getByTestId("completed-by");
     await expect(indicator).toContainText("You");
     await expect(indicator).toContainText("Rob");

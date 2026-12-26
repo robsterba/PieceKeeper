@@ -74,6 +74,9 @@ test.describe("v0.17: completion status and form suggestions", () => {
 
     await page.getByRole("link", { name: "Log completion" }).click();
     await page.getByRole("button", { name: "Log completion" }).click();
+    // The reshelve prompt (v0.21) asks where the puzzle lives now; Skip
+    // keeps the stored location and lands on the item page.
+    await page.getByRole("button", { name: "Skip" }).click();
 
     // Back on the item page: the status followed the completion, no separate
     // dropdown trip needed.

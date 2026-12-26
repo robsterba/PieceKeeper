@@ -5,7 +5,13 @@ import { downloadExport } from "../api/collection";
 import { HouseholdMembers } from "../components/HouseholdMembers";
 import { ImportPanel } from "../components/ImportPanel";
 import { MspPanel } from "../components/MspPanel";
-import { getQuickAddMode, setQuickAddMode, type QuickAddMode } from "../prefs";
+import {
+  getQuickAddMode,
+  getReshelvePromptEnabled,
+  setQuickAddMode,
+  setReshelvePromptEnabled,
+  type QuickAddMode,
+} from "../prefs";
 import { MEMBER_COLORS, MEMBER_COLOR_LABELS, memberColorVar } from "../memberColors";
 import { useTheme } from "../theme/ThemeContext";
 import { useAuth } from "../auth/AuthContext";
@@ -281,6 +287,34 @@ function DataSection() {
   );
 }
 
+/** Reshelve prompt toggle (v0.21): the "where does it live now?" question
+ * after a completion logs. Turned off from the prompt itself; this is how it
+ * comes back on. */
+function ReshelveSection() {
+  const [enabled, setEnabled] = useState(getReshelvePromptEnabled());
+  return (
+    <div className="card settings-section">
+      <h2>After completions</h2>
+      <p className="form-hint">
+        When a solve is logged, ask where the puzzle lives now so shelving
+        happens in one tap instead of a trip through edit.
+      </p>
+      <label className="choice-row">
+        <input
+          type="checkbox"
+          checked={enabled}
+          data-testid="reshelve-toggle"
+          onChange={(event) => {
+            setEnabled(event.target.checked);
+            setReshelvePromptEnabled(event.target.checked);
+          }}
+        />
+        Reshelve prompt
+      </label>
+    </div>
+  );
+}
+
 /** Preferred dark variant picker (spec §10): Blue (default) / AMOLED Black.
  * Applies immediately when the app is currently in a dark theme.
  * Instance-wide tools (moderation, feedback, accounts) live in Admin. */
@@ -322,6 +356,7 @@ export function SettingsPage() {
       <HouseholdSection />
       <MspPanel />
       <QuickAddSection />
+      <ReshelveSection />
       <DataSection />
     </div>
   );

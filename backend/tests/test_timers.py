@@ -346,3 +346,49 @@ async def test_timers_are_workspace_scoped(api, admin):
     active = (await api.get("/api/v1/timers/active", headers=bearer(owner["tokens"]))).json()
     assert active["id"] == timer["id"]
     assert active["status"] == "running"
+
+
+# ---- Status follows the timer (v0.21) ----------------------------------------
+
+
+async def test_starting_a_timer_flips_the_item_in_progress(api, puzzler):
+    """A started timer means work has begun: unopened and completed items
+    become in_progress on their own, lent_out keeps its loan record, and an
+    already-in-progress item is untouched."""
+    tokens = puzzler["tokens"]
+    item = await add_item(api, tokens)
+
+    # unopened → in_progress the moment the timer starts.
+    assert item["status"] == "unopened"
+    started = await _start(api, tokens, item["id"])
+    assert started.status_code == 201, started.text
+    detail = await api.get(f"/api/v1/collection/items/{item['id']}", headers=bearer(tokens))
+    assert detail.json()["status"] == "in_progress"
+
+    # Stop the solve (logs a completion → completed), discard the timer slot,
+    # then pull the finished puzzle out again: completed → in_progress.
+    stopped = await api.post(
+        f"/api/v1/timers/{started.json()['id']}/stop",
+        headers=bearer(tokens),
+        json={"mode": "speed", "group_size": 1},
+    )
+    assert stopped.status_code == 200, stopped.text
+    detail = await api.get(f"/api/v1/collection/items/{item['id']}", headers=bearer(tokens))
+    assert detail.json()["status"] == "completed"
+
+    restart = await _start(api, tokens, item["id"])
+    assert restart.status_code == 201, restart.text
+    detail = await api.get(f"/api/v1/collection/items/{item['id']}", headers=bearer(tokens))
+    assert detail.json()["status"] == "in_progress"
+    discarded = await api.delete(f"/api/v1/timers/{restart.json()['id']}", headers=bearer(tokens))
+    assert discarded.status_code in (200, 204), discarded.text
+
+    # A lent puzzle keeps its loan — timing it must not wipe the record.
+    lent = await add_item(api, tokens)
+    loaned = await patch_item(api, tokens, lent["id"], {"status": "lent_out", "borrower": "Sam"})
+    assert loaned.status_code == 200, loaned.text
+    timed_lent = await _start(api, tokens, lent["id"])
+    assert timed_lent.status_code == 201, timed_lent.text
+    detail = await api.get(f"/api/v1/collection/items/{lent['id']}", headers=bearer(tokens))
+    assert detail.json()["status"] == "lent_out"
+    assert detail.json()["borrower"] == "Sam"

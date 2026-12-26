@@ -115,6 +115,9 @@ test.describe("v0.6.0: untimed completions and competition tagging", () => {
     await page.getByRole("link", { name: "Log completion" }).click();
     // No hours, no minutes: submit straight away.
     await page.getByRole("button", { name: "Log completion" }).click();
+    // The reshelve prompt (v0.21) asks where the puzzle lives now; Skip
+    // keeps the stored location and lands on the item page.
+    await page.getByRole("button", { name: "Skip" }).click();
 
     const row = page.locator(".completion-row");
     await expect(row).toBeVisible();

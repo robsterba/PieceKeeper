@@ -902,6 +902,24 @@ main {
   font-size: 0.78rem;
 }
 
+/* Reshelve prompt (v0.21): "where does it live now?" after a solve logs. */
+.reshelve { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.reshelve-line { margin: 0; }
+.reshelve-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.reshelve-chip {
+  cursor: pointer;
+  font: inherit;
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+}
+.reshelve-chip:hover { border-color: var(--accent); color: var(--accent); }
+.reshelve-chip.selected {
+  background: var(--accent);
+  border-color: var(--accent-border);
+  color: var(--on-accent);
+}
+.reshelve-actions { display: flex; gap: 8px; }
+
 /* Moderation (superuser catalog triage) */
 .moderation-list {
   list-style: none;

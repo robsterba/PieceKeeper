@@ -2,8 +2,15 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
-import { formatDuration, getItem, logCompletion } from "../api/collection";
-import type { CompletionMode } from "../api/collection";
+import {
+  formatDuration,
+  getItem,
+  logCompletion,
+  type CollectionItemOut,
+  type CompletionMode,
+} from "../api/collection";
+import { ReshelvePrompt } from "../components/ReshelvePrompt";
+import { getReshelvePromptEnabled } from "../prefs";
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -14,6 +21,7 @@ export function LogCompletionPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [title, setTitle] = useState<string | null>(null);
+  const [item, setItem] = useState<CollectionItemOut | null>(null);
   const [date, setDate] = useState(today());
   const [hours, setHours] = useState("");
   const [minutes, setMinutes] = useState("");
@@ -26,12 +34,15 @@ export function LogCompletionPage() {
 
   if (title === null && id) {
     void getItem(id)
-      .then((item) => setTitle(item.puzzle.title))
+      .then((loaded) => setTitle(loaded.puzzle.title))
       .catch(() => setTitle("unknown puzzle"));
   }
 
   const activeSeconds = Math.max(0, Number(hours || 0)) * 3600 + Math.max(0, Number(minutes || 0)) * 60;
 
+  // After the completion logs, the reshelve prompt (v0.21) asks where the
+  // puzzle lives now — one tap, no trip through edit. Disabled per device,
+  // it bows out and the page behaves exactly as before.
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!id) return;
@@ -47,9 +58,14 @@ export function LogCompletionPage() {
         ...(notes.trim() ? { notes: notes.trim() } : {}),
         ...(rating ? { rating: Number(rating) } : {}),
       });
-      navigate(`/items/${id}`);
+      if (getReshelvePromptEnabled()) {
+        setItem(await getItem(id));
+      } else {
+        navigate(`/items/${id}`);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Could not log the completion");
+    } finally {
       setSaving(false);
     }
   }
@@ -62,6 +78,9 @@ export function LogCompletionPage() {
           <h1>Log completion</h1>
         </div>
       </div>
+      {item ? (
+        <ReshelvePrompt item={item} onDone={() => navigate(`/items/${id}`)} />
+      ) : (
       <form className="card form-stack" onSubmit={onSubmit}>
         {error ? (
           <p className="form-error" role="alert">{error}</p>
@@ -140,6 +159,7 @@ export function LogCompletionPage() {
           </button>
         </div>
       </form>
+      )}
     </div>
   );
 }

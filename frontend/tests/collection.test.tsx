@@ -32,6 +32,7 @@ vi.mock("../src/api/collection", async (importOriginal) => {
     listCompletions: vi.fn(),
     logCompletion: vi.fn(),
     fetchSuggestions: vi.fn(),
+    updateItem: vi.fn(),
   };
 });
 
@@ -59,6 +60,7 @@ import {
   listCompletions,
   listItems,
   logCompletion,
+  updateItem,
 } from "../src/api/collection";
 import { uploadPuzzleImage } from "../src/api/catalog";
 import { listPhotos } from "../src/api/photos";
@@ -417,6 +419,77 @@ describe("LogCompletionPage", () => {
         expect.objectContaining({ active_seconds: 5400, mode: "competition" }),
       ),
     );
+  });
+
+  // ---- Reshelve prompt (v0.21) ---------------------------------------------
+
+  it("asks where the puzzle lives now after logging, and saves the shelf", async () => {
+    // The session datalist cache would mask this test's shelf vocabulary.
+    clearSuggestionsCache();
+    vi.mocked(getItem).mockResolvedValue(
+      makeItem({ storage_location: "Coffee table" }, { title: "Blossom Bounty" }),
+    );
+    vi.mocked(logCompletion).mockResolvedValue(makeCompletion());
+    vi.mocked(fetchSuggestions).mockResolvedValue({
+      tags: [],
+      locations: ["Coffee table", "Shelf A"],
+      borrowers: [],
+    });
+    renderAtLogPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /log completion/i }));
+
+    // The form is replaced by the reshelve prompt, prefilled.
+    const prompt = await screen.findByTestId("reshelve-prompt");
+    expect(prompt).toBeVisible();
+    expect(screen.getByTestId("reshelve-input")).toHaveValue("Coffee table");
+
+    await userEvent.click(screen.getByRole("button", { name: "Shelf A" }));
+    await userEvent.click(screen.getByRole("button", { name: /save location/i }));
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-1", { storage_location: "Shelf A" }),
+    );
+    await waitFor(() => expect(screen.queryByTestId("reshelve-prompt")).toBeNull());
+  });
+
+  it("skipping keeps the stored location untouched", async () => {
+    vi.mocked(getItem).mockResolvedValue(makeItem({ storage_location: "Shelf A" }));
+    vi.mocked(logCompletion).mockResolvedValue(makeCompletion());
+    renderAtLogPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /log completion/i }));
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+
+    await waitFor(() => expect(screen.queryByTestId("reshelve-prompt")).toBeNull());
+    expect(updateItem).not.toHaveBeenCalled();
+  });
+
+  it("retires the prompt for the device when asked not to show it again", async () => {
+    vi.mocked(getItem).mockResolvedValue(makeItem());
+    vi.mocked(logCompletion).mockResolvedValue(makeCompletion());
+    renderAtLogPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /log completion/i }));
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: /don't ask after completions/i }),
+    );
+
+    expect(window.localStorage.getItem("piecekeeper-reshelve-prompt")).toBe("off");
+    await waitFor(() => expect(screen.queryByTestId("reshelve-prompt")).toBeNull());
+    expect(updateItem).not.toHaveBeenCalled();
+  });
+
+  it("goes straight to the item when the prompt pref is off", async () => {
+    window.localStorage.setItem("piecekeeper-reshelve-prompt", "off");
+    vi.mocked(getItem).mockResolvedValue(makeItem());
+    vi.mocked(logCompletion).mockResolvedValue(makeCompletion());
+    renderAtLogPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /log completion/i }));
+
+    await waitFor(() => expect(logCompletion).toHaveBeenCalled());
+    expect(screen.queryByTestId("reshelve-prompt")).toBeNull();
+    expect(getItem).toHaveBeenCalledTimes(1); // the title lookup only
   });
 });
 

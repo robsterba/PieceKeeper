@@ -18,6 +18,7 @@ from app.modules.catalog.models import Puzzle
 from app.modules.catalog.schemas import PuzzleCreate
 from app.modules.collection.models import (
     STATUS_COMPLETED,
+    STATUS_IN_PROGRESS,
     STATUS_LENT_OUT,
     CollectionItem,
     ItemRating,
@@ -301,6 +302,21 @@ async def delete_item(session: AsyncSession, item_id: uuid.UUID, user_id: uuid.U
         raise ItemNotFound()
     await session.delete(pair[0])
     await session.commit()
+
+
+async def mark_in_progress(session: AsyncSession, item_id: uuid.UUID) -> None:
+    """Flip an item to in_progress (v0.21) — a started timer means the puzzle
+    is being worked on, whatever the shelf status said (unopened puzzle taken
+    off the shelf, or a completed one pulled out for a re-solve).
+
+    The mirror of mark_completed. Lent_out is deliberately left alone: timing
+    a lent puzzle must not silently wipe the loan record. No-op when already
+    in progress.
+    """
+    item = await session.get(CollectionItem, item_id)
+    if item is None or item.status in (STATUS_IN_PROGRESS, STATUS_LENT_OUT):
+        return
+    item.status = STATUS_IN_PROGRESS
 
 
 async def mark_completed(session: AsyncSession, item_id: uuid.UUID) -> None:

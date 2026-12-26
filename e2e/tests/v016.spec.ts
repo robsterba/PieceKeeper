@@ -132,6 +132,9 @@ test.describe("v0.16: personal puzzle ratings", () => {
 
     await page.getByLabel("How much did you enjoy it?").selectOption("5");
     await page.getByRole("button", { name: "Log completion" }).click();
+    // The reshelve prompt (v0.21) asks where the puzzle lives now; Skip
+    // keeps the stored location and lands on the item page.
+    await page.getByRole("button", { name: "Skip" }).click();
 
     // Back on the item page: the rating landed on the puzzle.
     await expect(page).toHaveURL(new RegExp(`/items/${item.id}$`));

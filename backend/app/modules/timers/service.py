@@ -132,6 +132,11 @@ async def start_timer(session: AsyncSession, user_id: uuid.UUID, item_id: uuid.U
     if info.status in NOT_COMPLETABLE_STATUSES:
         raise ItemNotTimable()
 
+    # v0.21: a started timer means the puzzle is being worked on — the shelf
+    # status follows (unopened/completed → in_progress), mirroring the
+    # completion rule. Lent_out keeps its loan record untouched.
+    await collection_service.mark_in_progress(session, item_id)
+
     timer = Timer(item_id=item_id, user_id=user_id, status=TIMER_RUNNING)
     session.add(timer)
     await session.flush()

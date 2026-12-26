@@ -96,6 +96,9 @@ test("add a puzzle manually, log a completion, see it in stats", async ({
   await page.getByLabel("Hours").fill("1");
   await page.getByLabel("Minutes").fill("40");
   await page.getByRole("button", { name: "Log completion" }).click();
+  // The reshelve prompt (v0.21) asks where the puzzle lives now; this flow
+  // keeps the stored location, so Skip lands on the item page as before.
+  await page.getByRole("button", { name: "Skip" }).click();
 
   // Back on the detail page: the completion is listed with its rate.
   await expect(page.getByText("1h 40m")).toBeVisible();
