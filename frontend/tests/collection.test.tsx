@@ -223,7 +223,8 @@ describe("CollectionPage", () => {
     expect(screen.getByText("Winter Scene")).toBeVisible();
     // The badge, not the filter dropdown option.
     expect(screen.getByText("Completed", { selector: ".badge" })).toBeVisible();
-    expect(listItems).toHaveBeenCalledWith(expect.objectContaining({ limit: 24 }));
+    // The v0.21 default page size; the per-page choice persists per device.
+    expect(listItems).toHaveBeenCalledWith(expect.objectContaining({ limit: 48 }));
   });
 
   it("shows the empty state with a call to action", async () => {
@@ -577,5 +578,77 @@ describe("AddItemPage box photo (v0.18)", () => {
 
     expect(await screen.findByRole("heading", { name: "Blossom Bounty" })).toBeVisible();
     expect(uploadPuzzleImage).not.toHaveBeenCalled();
+  });
+});
+
+// ---- Collection page size (v0.21) --------------------------------------------
+
+describe("CollectionPage page size", () => {
+  function pageOf(total: number) {
+    return async (params?: { status?: string }) =>
+      params?.status === "lent_out"
+        ? { items: [], total: 0 } // the loans summary has its own query
+        : ({
+            items:
+              total > 0
+                ? [
+                    makeItem(),
+                    makeItem({ id: "item-2" }, { id: "puzzle-2", title: "Winter Scene" }),
+                  ]
+                : [],
+            total,
+          }) as never;
+  }
+
+  it("applies the saved per-page choice instead of the default", async () => {
+    window.localStorage.setItem("piecekeeper-collection-page-size", "24");
+    vi.mocked(listItems).mockImplementation(pageOf(30));
+    renderPage(<CollectionPage />);
+    expect(await screen.findByText("Blossom Bounty")).toBeVisible();
+    // One page of 30 at size 24 — but the saved choice drove the fetch.
+    expect(listItems).toHaveBeenCalledWith(expect.objectContaining({ limit: 24 }));
+    expect(screen.getByTestId("page-size")).toHaveValue("24");
+  });
+
+  it("falls back to the default for unknown stored values", async () => {
+    window.localStorage.setItem("piecekeeper-collection-page-size", "seventeen");
+    vi.mocked(listItems).mockImplementation(pageOf(10));
+    renderPage(<CollectionPage />);
+    await screen.findByText("Blossom Bounty");
+    expect(listItems).toHaveBeenCalledWith(expect.objectContaining({ limit: 48 }));
+  });
+
+  it("keeps the bar on a single page: count plus the per-page select", async () => {
+    vi.mocked(listItems).mockImplementation(pageOf(30));
+    renderPage(<CollectionPage />);
+    expect(await screen.findByText("30 puzzles")).toBeVisible();
+    expect(screen.getByTestId("page-size")).toHaveValue("48");
+    // No pager on one page — the count and the select are the whole bar.
+    expect(screen.queryByRole("button", { name: "Previous" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+  });
+
+  it("changing the size refetches at the new limit and snaps to page 1", async () => {
+    vi.mocked(listItems).mockImplementation(pageOf(300));
+    const user = userEvent.setup();
+    renderPage(<CollectionPage />);
+    expect(await screen.findByText("Blossom Bounty")).toBeVisible();
+
+    // Move to page 2, then widen the page: the next fetch starts over.
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() =>
+      expect(listItems).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 48, offset: 48 }),
+      ),
+    );
+    await user.selectOptions(screen.getByTestId("page-size"), "96");
+    await waitFor(() =>
+      expect(listItems).toHaveBeenLastCalledWith(
+        expect.objectContaining({ limit: 96, offset: 0 }),
+      ),
+    );
+    expect(screen.getByTestId("page-size")).toHaveValue("96");
+    // The choice persists for the next visit.
+    expect(window.localStorage.getItem("piecekeeper-collection-page-size")).toBe("96");
   });
 });

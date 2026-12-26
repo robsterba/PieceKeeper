@@ -623,8 +623,21 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 16px;
+}
+/* Per-page control (v0.21): compact select at the end of the pager row. */
+.pagination .page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+.pagination .page-size select {
+  width: auto;
+  padding: 0.2rem 0.4rem;
 }
 
 /* Stats */

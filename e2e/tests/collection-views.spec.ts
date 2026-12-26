@@ -156,3 +156,52 @@ test.describe("v0.9.0 collection views", () => {
     await expect(page.getByText(withImage)).toBeVisible();
   });
 });
+
+// ---- Per-page count (v0.21) --------------------------------------------------
+
+test.describe("Collection page size", () => {
+  test("the per-page choice pages the grid and persists", async ({ page, request }) => {
+    const user = await inviteUser(request);
+
+    // Thirty puzzles: one page at the default 48, two at 24.
+    for (let i = 0; i < 30; i++) {
+      const added = await request.post("/api/v1/collection/items", {
+        headers: { Authorization: `Bearer ${user.accessToken}` },
+        data: {
+          puzzle: {
+            brand: "Pagination Brand",
+            title: `Pager Puzzle ${String(i).padStart(2, "0")}`,
+            piece_count: 500,
+          },
+          status: "unopened",
+        },
+      });
+      expect(added.ok()).toBeTruthy();
+    }
+
+    await loginViaUi(page, user);
+
+    // One page at the default: the count and the select, no pager.
+    await expect(page.getByText("30 puzzles")).toBeVisible();
+    await expect(page.getByTestId("page-size")).toHaveValue("48");
+    expect(await page.getByRole("button", { name: "Previous" }).count()).toBe(0);
+
+    // Shrinking to 24 brings the pager back.
+    await page.getByTestId("page-size").selectOption("24");
+    await expect(page.getByText("Page 1 of 2")).toBeVisible();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByText("Page 2 of 2")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
+
+    // The choice survives a reload (page 1 again; the offset is not kept).
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
+    await expect(page.getByTestId("page-size")).toHaveValue("24");
+    await expect(page.getByText("Page 1 of 2")).toBeVisible();
+
+    // Widening past the count collapses back to a single page.
+    await page.getByTestId("page-size").selectOption("96");
+    await expect(page.getByText("30 puzzles")).toBeVisible();
+    expect(await page.getByRole("button", { name: "Previous" }).count()).toBe(0);
+  });
+});

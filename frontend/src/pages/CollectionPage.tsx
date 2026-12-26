@@ -16,8 +16,27 @@ import { LoansSummary } from "../components/LoansSummary";
 import { SharePanel } from "../components/SharePanel";
 import { flushQueue, getQueuedAdds } from "../offline/queue";
 
-const PAGE_SIZE = 24;
 const VIEW_KEY = "piecekeeper-collection-view";
+const PAGE_SIZE_KEY = "piecekeeper-collection-page-size";
+
+/** Page sizes the pagination bar offers. Discrete steps, not free input:
+ * 200 is the backend's per-request cap, and doubling steps keep the pager
+ * arithmetic obvious. The middle step is the default — 48 covers a
+ * comfortable desktop screen of cards. */
+export const PAGE_SIZES = [24, 48, 96, 200] as const;
+export const DEFAULT_PAGE_SIZE: number = PAGE_SIZES[1];
+
+/** The per-page choice persists per device like the view choice: the
+ * collection always opens the way it was left. Unknown stored values fall
+ * back to the default rather than trusting localStorage. */
+export function loadPageSize(): number {
+  const saved = Number(window.localStorage.getItem(PAGE_SIZE_KEY));
+  return (PAGE_SIZES as readonly number[]).includes(saved) ? saved : DEFAULT_PAGE_SIZE;
+}
+
+export function savePageSize(size: number): void {
+  window.localStorage.setItem(PAGE_SIZE_KEY, String(size));
+}
 
 /** One box for the piece-count filter (v0.18): "1000" is that exact size,
  * "500–2000" a range, "1500+" a floor, "<500" a ceiling. Anything the user
@@ -63,6 +82,16 @@ export function CollectionPage() {
     window.localStorage.setItem(VIEW_KEY, view);
   }, [view]);
 
+  // Per-page count (v0.21): user's choice, persisted per device. Changing it
+  // snaps back to page 1 — keeping a mid-list offset would land past the end
+  // of the (now different) last page.
+  const [pageSize, setPageSize] = useState(loadPageSize);
+  const changePageSize = (size: number) => {
+    setPageSize(size);
+    setOffset(0);
+    savePageSize(size);
+  };
+
   const [loans, setLoans] = useState<CollectionItemOut[]>([]);
 
   const [q, setQ] = useState("");
@@ -90,7 +119,7 @@ export function CollectionPage() {
         min_pieces: bounds.min,
         max_pieces: bounds.max,
         sort,
-        limit: PAGE_SIZE,
+        limit: pageSize,
         offset,
       });
       setItems(page.items);
@@ -100,7 +129,7 @@ export function CollectionPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, status, tag, pieces, sort, offset]);
+  }, [q, status, tag, pieces, sort, offset, pageSize]);
 
   useEffect(() => {
     void load();
@@ -146,8 +175,8 @@ export function CollectionPage() {
 
   const hasFilters = q !== "" || status !== "" || tag !== "" || pieces !== "";
   const activeFilters = (status ? 1 : 0) + (tag ? 1 : 0) + (pieces ? 1 : 0);
-  const page = Math.floor(offset / PAGE_SIZE) + 1;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.floor(offset / pageSize) + 1;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="page">
@@ -339,27 +368,50 @@ export function CollectionPage() {
         </div>
       )}
 
-      {total > PAGE_SIZE ? (
+      {/* The bar stays visible whenever there are puzzles: one page still
+          needs the per-page control (shrinking is how you get pages back),
+          and multi-page adds Previous/Next and the page counter. */}
+      {total > 0 ? (
         <div className="pagination">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={offset === 0}
-            onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-          >
-            Previous
-          </button>
-          <span className="muted">
-            Page {page} of {pages}
-          </span>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={offset + PAGE_SIZE >= total}
-            onClick={() => setOffset(offset + PAGE_SIZE)}
-          >
-            Next
-          </button>
+          {pages > 1 ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - pageSize))}
+              >
+                Previous
+              </button>
+              <span className="muted">
+                Page {page} of {pages}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={offset + pageSize >= total}
+                onClick={() => setOffset(offset + pageSize)}
+              >
+                Next
+              </button>
+            </>
+          ) : (
+            <span className="muted">{total} puzzle{total === 1 ? "" : "s"}</span>
+          )}
+          <label className="page-size">
+            Per page
+            <select
+              value={pageSize}
+              onChange={(event) => changePageSize(Number(event.target.value))}
+              data-testid="page-size"
+            >
+              {PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       ) : null}
     </div>
