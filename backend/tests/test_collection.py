@@ -15,6 +15,7 @@ from tests.conftest import (
     bearer,
     create_invite,
     invited_user,
+    log_completion,
     make_user,
     patch_item,
     personal_workspace,
@@ -462,6 +463,80 @@ async def test_traded_away_clears_the_storage_location(api, solo):
     stubborn = await patch_item(api, tokens, added["id"], {"storage_location": "Loft"})
     assert stubborn.status_code == 200
     assert stubborn.json()["storage_location"] is None
+
+
+async def test_completion_record_survives_trade_away(api, solo):
+    """v0.24: completed_at is the permanent record — stamped by the first
+    completion, kept through a trade-away (and any other status move),
+    while the storage location still clears."""
+    tokens = solo["tokens"]
+    added = await add_item(api, tokens, puzzle=_puzzle(uuid.uuid4().hex[:6]))
+    item_id = added["id"]
+
+    await log_completion(api, tokens, item_id, finished_at="2025-06-15")
+    solved = await api.get(f"/api/v1/collection/items/{item_id}", headers=bearer(tokens))
+    assert solved.json()["status"] == "completed"
+    assert solved.json()["completed_at"] == "2025-06-15"
+
+    # A second, earlier completion moves the earliest-known date back.
+    await log_completion(api, tokens, item_id, finished_at="2025-03-01")
+    earlier = await api.get(f"/api/v1/collection/items/{item_id}", headers=bearer(tokens))
+    assert earlier.json()["completed_at"] == "2025-03-01"
+
+    traded = await patch_item(api, tokens, item_id, {"status": "traded_away"})
+    assert traded.json()["status"] == "traded_away"
+    assert traded.json()["storage_location"] is None
+    assert traded.json()["completed_at"] == "2025-03-01"
+
+    # The record survives a later manual flip away, too — status answers
+    # "where is it now", completed_at answers "did we ever finish it".
+    pulled_back = await patch_item(api, tokens, item_id, {"status": "in_progress"})
+    assert pulled_back.json()["completed_at"] == "2025-03-01"
+
+
+async def test_manual_and_direct_completion_paths_stamp_the_record(api, solo):
+    tokens = solo["tokens"]
+    added = await add_item(api, tokens, puzzle=_puzzle(uuid.uuid4().hex[:6]), status="completed")
+    assert added["completed_at"] == date.today().isoformat()
+
+    fresh = await add_item(api, tokens, puzzle=_puzzle(uuid.uuid4().hex[:6]))
+    flipped = await patch_item(api, tokens, fresh["id"], {"status": "completed"})
+    assert flipped.json()["completed_at"] == date.today().isoformat()
+
+    # A puzzle that never reached completed carries no record.
+    assert fresh["completed_at"] is None
+
+
+async def test_traded_away_leaves_the_default_list_but_stays_reachable(api, solo):
+    """v0.24: the default list reads as the shelf ("what I have");
+    traded-away history comes back on request or by explicit status filter."""
+    tokens = solo["tokens"]
+    kept = await add_item(api, tokens, puzzle=_puzzle(uuid.uuid4().hex[:6]))
+    gone = await add_item(api, tokens, puzzle=_puzzle(uuid.uuid4().hex[:6]))
+    await patch_item(api, tokens, gone["id"], {"status": "traded_away"})
+
+    default_list = await api.get("/api/v1/collection/items", headers=bearer(tokens))
+    default_ids = [item["id"] for item in default_list.json()["items"]]
+    assert kept["id"] in default_ids
+    assert gone["id"] not in default_ids
+
+    with_history = await api.get(
+        "/api/v1/collection/items",
+        headers=bearer(tokens),
+        params={"include_traded": "true"},
+    )
+    history_ids = [item["id"] for item in with_history.json()["items"]]
+    assert kept["id"] in history_ids
+    assert gone["id"] in history_ids
+
+    by_filter = await api.get(
+        "/api/v1/collection/items",
+        headers=bearer(tokens),
+        params={"status": "traded_away"},
+    )
+    filtered_ids = [item["id"] for item in by_filter.json()["items"]]
+    assert gone["id"] in filtered_ids
+    assert kept["id"] not in filtered_ids
 
 
 async def test_duplicate_guard_matches_brand_and_title_any_case(api, solo):

@@ -63,6 +63,10 @@ class CollectionItemOut(BaseModel):
     your_rating: int | None = None
     borrower: str | None
     lent_out_at: date | None
+    # The permanent completion record (v0.24): the earliest known date the
+    # item was finished. Survives trade-away and every other status move;
+    # None = never completed.
+    completed_at: date | None = None
     notes: str | None
     created_at: datetime
     updated_at: datetime

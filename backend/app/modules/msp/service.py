@@ -38,6 +38,7 @@ from app.modules.collection.models import (
     STATUS_WISHLIST,
     CollectionItem,
 )
+from app.modules.collection.service import record_completed
 from app.modules.completions.models import MODE_CASUAL, Completion
 from app.modules.msp import client
 from app.modules.msp.models import MspLink
@@ -342,9 +343,9 @@ async def import_results(
         skipped=[],
     )
     events: list[dict[str, object]] = []
-    # puzzle.id -> (usable, item_id): an item in the target workspace, or a
+    # puzzle.id -> (usable, item): an item in the target workspace, or a
     # wishlist/traded-away copy that cannot carry completions.
-    items_by_puzzle: dict[uuid.UUID, tuple[bool, uuid.UUID]] = {}
+    items_by_puzzle: dict[uuid.UUID, tuple[bool, CollectionItem]] = {}
 
     for time_id in requested:
         result = results.get(time_id)
@@ -372,16 +373,20 @@ async def import_results(
 
         if puzzle.id not in items_by_puzzle:
             row = (
-                await session.execute(
-                    select(CollectionItem.id, CollectionItem.status)
-                    .where(
-                        CollectionItem.workspace_id == target_workspace,
-                        CollectionItem.puzzle_id == puzzle.id,
+                (
+                    await session.execute(
+                        select(CollectionItem)
+                        .where(
+                            CollectionItem.workspace_id == target_workspace,
+                            CollectionItem.puzzle_id == puzzle.id,
+                        )
+                        .order_by(CollectionItem.created_at)
+                        .limit(1)
                     )
-                    .order_by(CollectionItem.created_at)
-                    .limit(1)
                 )
-            ).first()
+                .scalars()
+                .first()
+            )
             if row is None:
                 # No copy in this collection yet: solving it means owning it.
                 item = CollectionItem(
@@ -389,16 +394,18 @@ async def import_results(
                     puzzle_id=puzzle.id,
                     status=STATUS_COMPLETED,
                 )
+                # v0.24: the result's date feeds the permanent record.
+                record_completed(item, result.finished_at)
                 session.add(item)
                 await session.flush()
-                items_by_puzzle[puzzle.id] = (True, item.id)
+                items_by_puzzle[puzzle.id] = (True, item)
                 report.created_items += 1
             elif row.status in (STATUS_WISHLIST, STATUS_TRADED_AWAY):
-                items_by_puzzle[puzzle.id] = (False, row.id)
+                items_by_puzzle[puzzle.id] = (False, row)
             else:
-                items_by_puzzle[puzzle.id] = (True, row.id)
+                items_by_puzzle[puzzle.id] = (True, row)
 
-        usable, item_id = items_by_puzzle[puzzle.id]
+        usable, item = items_by_puzzle[puzzle.id]
         if not usable:
             # The existing item cannot carry completions (wishlist / traded).
             report.skipped.append(
@@ -412,7 +419,7 @@ async def import_results(
             notes = f"{notes} — {team}" if notes else team
 
         completion = Completion(
-            item_id=item_id,
+            item_id=item.id,
             user_id=user_id,
             finished_at=result.finished_at or date.today(),
             active_seconds=result.time_seconds or 0,
@@ -421,13 +428,15 @@ async def import_results(
             notes=notes,
             msp_time_id=time_id,
         )
+        # v0.24: the permanent record takes the solve date (earliest wins).
+        record_completed(item, completion.finished_at)
         session.add(completion)
         await session.flush()
         report.imported += 1
         events.append(
             {
                 "completion_id": str(completion.id),
-                "item_id": str(item_id),
+                "item_id": str(item.id),
                 "workspace_id": str(target_workspace),
                 "user_id": str(user_id),
                 "piece_count": puzzle.piece_count,

@@ -1269,6 +1269,8 @@ export interface components {
         CollectionItemOut: {
             /** Borrower */
             borrower: string | null;
+            /** Completed At */
+            completed_at?: string | null;
             /** Completions Count */
             completions_count: number;
             /**
@@ -3602,6 +3604,7 @@ export interface operations {
                 sort?: string;
                 limit?: number;
                 offset?: number;
+                include_traded?: boolean;
             };
             header?: never;
             path?: never;

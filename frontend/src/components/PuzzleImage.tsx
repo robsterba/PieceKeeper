@@ -13,6 +13,13 @@ import { mirrorPuzzleImage, type PuzzleOut } from "../api/catalog";
  * ITP) blocks third-party CDNs for many users. Best effort: any failure
  * keeps rendering whatever image_url holds. Form previews pass
  * lazyMirror={false} so typing a URL never triggers writes. */
+/** One mirror attempt per puzzle per page load. A failed mirror (dead CDN
+ * link, hotlink protection) used to retry on every mount — every view of
+ * the puzzle fired another doomed fetch and a 422 in the api log. The memo
+ * lives in module state, so a reload (or a redeploy with fixed fetch
+ * headers) retries; nothing is persisted. */
+const failedMirrors = new Set<string>();
+
 export function PuzzleImage({
   puzzle,
   lazyMirror = true,
@@ -25,7 +32,7 @@ export function PuzzleImage({
   const external = !!puzzle.image_url?.startsWith("http");
 
   useEffect(() => {
-    if (!lazyMirror || !external) return;
+    if (!lazyMirror || !external || failedMirrors.has(puzzle.id)) return;
     let cancelled = false;
     mirrorPuzzleImage(puzzle.id)
       .then((updated) => {
@@ -34,7 +41,9 @@ export function PuzzleImage({
           setBroken(false); // the swap re-attempts after a broken external src
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        failedMirrors.add(puzzle.id);
+      });
     return () => {
       cancelled = true;
     };

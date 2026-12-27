@@ -263,8 +263,39 @@ describe("CollectionPage", () => {
     });
   });
 
-  it("counts active sheet filters on the toggle and clears them", async () => {
+  it("hides traded-away history until the sheet toggle asks for it (v0.24)", async () => {
     vi.mocked(listItems).mockResolvedValue({ items: [], total: 0 });
+    const user = userEvent.setup();
+    renderPage(<CollectionPage />);
+    await screen.findByText(/your collection is empty/i);
+    // The default list reads as the shelf: the backend only returns
+    // traded-away items when the page asks for the history.
+    expect(listItems).toHaveBeenCalledWith(expect.objectContaining({ include_traded: false }));
+
+    await user.click(screen.getByRole("button", { name: /filters/i }));
+    await user.click(screen.getByLabelText("Show traded away"));
+    await waitFor(() => {
+      expect(listItems).toHaveBeenLastCalledWith(
+        expect.objectContaining({ include_traded: true }),
+      );
+    });
+    expect(window.localStorage.getItem("piecekeeper-collection-show-traded")).toBe("true");
+  });
+
+  it("offers the traded-away history from the empty state too", async () => {
+    vi.mocked(listItems).mockResolvedValue({ items: [], total: 0 });
+    const user = userEvent.setup();
+    renderPage(<CollectionPage />);
+    await screen.findByText(/your collection is empty/i);
+    await user.click(screen.getByTestId("empty-show-traded"));
+    await waitFor(() => {
+      expect(listItems).toHaveBeenLastCalledWith(
+        expect.objectContaining({ include_traded: true }),
+      );
+    });
+  });
+
+  it("counts active sheet filters on the toggle and clears them", async () => {    vi.mocked(listItems).mockResolvedValue({ items: [], total: 0 });
     const user = userEvent.setup();
     renderPage(<CollectionPage />);
     const toggle = screen.getByRole("button", { name: /filters/i });

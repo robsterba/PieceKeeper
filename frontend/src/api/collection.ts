@@ -56,6 +56,9 @@ export interface ListParams {
   sort?: string;
   limit?: number;
   offset?: number;
+  /** v0.24: traded-away items are hidden unless this is true (a status
+   * filter naming them overrides the exclusion). */
+  include_traded?: boolean;
 }
 
 export async function listItems(params: ListParams = {}): Promise<CollectionListOut> {

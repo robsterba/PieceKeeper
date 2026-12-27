@@ -193,6 +193,46 @@ describe("MiniCard (covers view)", () => {
       background: "var(--success-strong)",
     });
   });
+
+  it("keeps the completed checks on a traded-away puzzle and marks it gone (v0.24)", () => {
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+          <MiniCard
+            item={makeItem(
+              {
+                status: "traded_away",
+                completed_at: "2026-11-03",
+                household: [
+                  { user_id: "u-rob", display_name: "Rob", last_finished_at: "2026-11-03", completions_count: 1, color: "blue" },
+                ],
+              },
+              { image_url: "https://example.com/box.jpg" },
+            )}
+          />
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    expect(screen.getByRole("img", { name: "Completed by Rob" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Traded away" })).toBeVisible();
+  });
+
+  it("marks a never-solved traded-away puzzle gone without a check", () => {
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+          <MiniCard
+            item={makeItem(
+              { status: "traded_away", completed_at: null },
+              { image_url: "https://example.com/box.jpg" },
+            )}
+          />
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    expect(screen.getByRole("img", { name: "Traded away" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Completed" })).toBeNull();
+  });
 });
 
 describe("CollectionPage view toggle", () => {

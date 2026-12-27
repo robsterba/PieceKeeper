@@ -85,3 +85,57 @@ hop. The overlay design touches one migration and a handful of flows.
   verification is a possible later refinement.
 - Store/URL lookup prefill: "4 x 500 pieces" heuristics in url-ingest —
   nice-to-have, not required for the first cut.
+
+---
+
+## The permanent completion record (traded away ≠ never solved)
+
+**Status: built for v0.24** as designed below — the completed_at column,
+the never-clear rule on every path to completed (logged, manual, add
+form, CSV import, MSP import), the covers-grid checks keyed off the
+record with a gone-marker on traded tiles, the shelf-default list with
+the "Show traded away" toggle, the item-page "Completed <date>" chip,
+and CSV round-trip of the column.
+
+**Problem.** Status is one field carrying two facts: progress (unopened
+→ in progress → completed) and possession (on shelf / lent out / traded
+away / wishlist). Trading away overwrites the progress fact: the
+covers-grid checks keyed on `status === 'completed'` vanish, the badge
+that said Completed now says Traded away, and a solved-and-given-away
+puzzle reads as if it had never been solved. The completion rows were
+never deleted — only the presentation lost the thread.
+
+**Recommended design: pin the progress fact in its own column.**
+
+- `collection_item.completed_at` (Date, nullable): the earliest known
+  date the item was finished. Set on every path that reaches completed
+  (logged completion with its date, manual flip, add-as-completed,
+  CSV import, MSP import) and never cleared by any later move. A
+  backdated completion moves the date earlier; nothing moves it later.
+- Full model split (separate `shelf_state` from `status`) was rejected:
+  every filter, badge, constraint, CSV column, and e2e spec keys on the
+  single status today; one column delivers the record without the blast
+  radius.
+- Backfill: items with completion rows take their earliest solve date;
+  completed-status items without rows take their last-touch date; the
+  traded-away-and-manually-completed rows are unrecoverable (nothing
+  recorded the fact — flagged as a known gap at migration time).
+
+**What it looks like on screen:**
+
+- Covers tiles key the per-member colored checks off completed_at, so
+  they survive a trade-away; traded tiles dim and carry a corner
+  gone-marker (an out-of-the-box arrow).
+- The default collection list reads as the shelf — traded-away items
+  leave it — with a persisted "Show traded away" toggle in the filters
+  sheet and an empty-state shortcut when the shelf is bare.
+- The item page shows a "Completed <Mon YYYY>" chip beside the Traded
+  away badge; the completions section already kept the full history.
+- CSV export/import round-trips the column.
+
+**Deferred follow-ups:**
+
+- Shared public view (sharing module) could surface completed_at for
+  gone puzzles the same way.
+- Letting a completion be logged directly on a traded-away item (today
+  blocked as not-completable) — rare, revisit if it bites.

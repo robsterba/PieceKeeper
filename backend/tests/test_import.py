@@ -132,7 +132,7 @@ async def test_row_errors_are_reported_not_fatal(api, importer):
 
 async def test_export_import_round_trip(api, admin, importer):
     marker = uuid.uuid4().hex[:6]
-    await add_item(
+    solved = await add_item(
         api,
         importer["tokens"],
         puzzle={"brand": f"Round {marker}", "title": f"Trip {marker}", "piece_count": 1500},
@@ -176,6 +176,8 @@ async def test_export_import_round_trip(api, admin, importer):
     assert by_title[f"Trip {marker}"]["status"] == "completed"
     assert by_title[f"Trip {marker}"]["storage_location"] == "Attic"
     assert by_title[f"Trip {marker}"]["tags"] == ["sunset"]
+    # v0.24: the permanent completion record round-trips with the export.
+    assert by_title[f"Trip {marker}"]["completed_at"] == solved["completed_at"]
     lent = by_title[f"Loan {marker}"]
     assert lent["status"] == "lent_out"
     assert lent["borrower"] == "Sam"

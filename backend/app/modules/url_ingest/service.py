@@ -29,7 +29,6 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.version import get_version
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog.schemas import PuzzleOut
 from app.modules.url_ingest.schemas import UrlLookupOut
@@ -49,7 +48,33 @@ CACHE_MAX_ENTRIES = 512
 RATE_LIMIT_CALLS = 10
 RATE_LIMIT_WINDOW_SECONDS = 60.0
 
-USER_AGENT = f"PieceKeeper/{get_version() or 'dev'} (+https://github.com/robsterba/piecekeeper)"
+# Store bot-walls (AWS WAF and friends) fingerprint the whole header set,
+# not just the user agent: a plain tool UA with minimal headers draws a
+# JavaScript challenge the fetcher cannot execute, and a page the member
+# can read in their browser comes back "unreadable". Sending the header
+# set of a current browser reads the same page the member would see
+# opening the link — one user-initiated fetch, for the prefill they
+# asked for. Puzzle Warehouse started challenging the old headers in
+# December 2026; this restored it without touching the guard.
+USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+# The Sec-Fetch-* trio a browser sends, so WAF fingerprints read the
+# fetch as what it is: a document navigation, or an image load.
+_DOCUMENT_FETCH_HEADERS = {
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+    "Upgrade-Insecure-Requests": "1",
+}
+_IMAGE_FETCH_HEADERS = {
+    "Sec-Fetch-Dest": "image",
+    "Sec-Fetch-Mode": "no-cors",
+    "Sec-Fetch-Site": "cross-site",
+}
 
 
 class UnsafeUrlError(ValueError):
@@ -167,10 +192,13 @@ def _pinned_request(
     remaining: float,
     *,
     accept: str = "text/html,application/xhtml+xml",
+    is_image: bool = False,
 ) -> httpx.Request:
     """GET the URL while dialing the validated IP: URL host rewritten to the
     IP (httpx dials URL hosts literally), Host header + SNI kept as the real
-    netloc/hostname, per-hop timeout clipped to the remaining budget."""
+    netloc/hostname, per-hop timeout clipped to the remaining budget. The
+    header set mirrors a browser navigation (or image load) so store
+    bot-walls serve the real page instead of a JS challenge."""
     netloc = f"[{ip}]" if ":" in ip else ip
     if target.port is not None:
         netloc = f"{netloc}:{target.port}"
@@ -182,7 +210,8 @@ def _pinned_request(
             "Host": target.netloc,
             "User-Agent": USER_AGENT,
             "Accept": accept,
-            "Accept-Language": "en",
+            "Accept-Language": "en-US,en;q=0.9",
+            **(_IMAGE_FETCH_HEADERS if is_image else _DOCUMENT_FETCH_HEADERS),
         },
         # build_request converts this to the mapping httpcore expects;
         # a raw Timeout in extensions would crash the pool.
@@ -282,7 +311,7 @@ async def _fetch_image_from(
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return None
-        request = _pinned_request(client, parts, ip, remaining, accept=_IMAGE_ACCEPT)
+        request = _pinned_request(client, parts, ip, remaining, accept=_IMAGE_ACCEPT, is_image=True)
         try:
             response = await client.send(request, stream=True)
         except httpx.TimeoutException:
@@ -319,9 +348,12 @@ async def _fetch_image_from(
         content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
         # Explicit non-image answers (bot-wall HTML, JSON) are misses; a
         # missing or generic type passes — the PIL decode downstream is the
-        # real gate on what gets stored.
+        # real gate on what gets stored. Store CDNs also send a bare
+        # "image" with no subtype (Puzzle Warehouse's CDN started doing
+        # exactly that, silently failing every mirror for its entries) —
+        # that passes too.
         if content_type and not (
-            content_type.startswith("image/") or content_type == "application/octet-stream"
+            content_type.startswith("image") or content_type == "application/octet-stream"
         ):
             return None
         if len(body) > max_bytes:

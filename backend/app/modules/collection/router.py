@@ -64,6 +64,7 @@ EXPORT_FIELDS = [
     "your_rating",
     "borrower",
     "lent_out_at",
+    "completed_at",
     "notes",
     "tags",
     "completions_count",
@@ -165,6 +166,7 @@ async def list_items(
     sort: str = "created_desc",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    include_traded: bool = Query(False),
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ) -> CollectionListOut:
@@ -180,6 +182,7 @@ async def list_items(
         sort=sort,
         limit=limit,
         offset=offset,
+        include_traded=include_traded,
     )
     item_ids = [item.id for item, _ in pairs]
     tags = await service.tag_names_map(session, item_ids)
@@ -431,6 +434,7 @@ def _assemble(
         your_rating=your_rating,
         borrower=item.borrower,
         lent_out_at=item.lent_out_at,
+        completed_at=item.completed_at,
         notes=item.notes,
         created_at=item.created_at,
         updated_at=item.updated_at,

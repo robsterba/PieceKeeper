@@ -279,6 +279,59 @@ test.describe("One-tap lifecycle moves (v0.22)", () => {
     expect(item.storage_location).toBeNull();
   });
 
+  test("the completion record survives trading away (v0.24)", async ({
+    page,
+    request,
+  }) => {
+    const user = await makeUser(request);
+    const title = marker("Record");
+    const itemId = await addItem(request, user.accessToken, {
+      puzzle: {
+        brand: "Lifecycle",
+        title,
+        piece_count: 1500,
+        // Covers tiles find items by the image's accessible name.
+        image_url:
+          "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect width='100%25' height='100%25' fill='%232F587F'/%3E%3C/svg%3E",
+      },
+      status: "unopened",
+    });
+    const completion = await request.post("/api/v1/completions", {
+      headers: { Authorization: `Bearer ${user.accessToken}` },
+      data: { item_id: itemId, finished_at: "2026-11-03", active_seconds: 5400 },
+    });
+    expect(completion.ok()).toBeTruthy();
+
+    await loginViaUi(page, user);
+    await page.goto(`/items/${itemId}`);
+    await page.getByLabel("Status").selectOption("traded_away");
+
+    // The record stays visible beside the possession status.
+    await expect(page.locator(".badge-traded_away")).toBeVisible();
+    await expect(page.getByTestId("completed-record-chip")).toHaveText(
+      /Completed Nov 2026/,
+    );
+
+    // The default collection reads as the shelf: the gone puzzle is hidden.
+    await page.goto("/");
+    await expect(page.getByText(title)).toHaveCount(0);
+
+    // The covers view first (the open sheet's backdrop blocks clicks), then
+    // the filters sheet brings the history back — the assertions read the
+    // tiles behind the transparent backdrop fine.
+    await page.getByRole("button", { name: "Covers" }).click();
+    await page.getByRole("button", { name: /filters/i }).click();
+    await page.getByLabel("Show traded away").check();
+    const tile = page
+      .locator(".mini-card")
+      .filter({ has: page.getByRole("img", { name: title }) });
+    await expect(tile).toBeVisible();
+    await expect(tile.locator(".mini-card-gone-badge")).toBeVisible();
+    await expect(
+      tile.locator('.mini-card-badge[aria-label="Completed by You"]'),
+    ).toBeVisible();
+  });
+
   test("the reshelve prompt records pieces on the way back to the shelf", async ({
     page,
     request,

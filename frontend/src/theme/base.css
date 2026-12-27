@@ -363,6 +363,10 @@ main {
   text-align: left;
 }
 .filters-pop .btn { align-self: flex-start; }
+/* The traded-away toggle (v0.24): same row rhythm as the selects, but the
+   control and its label sit inline. */
+.filters-check { display: flex; align-items: center; gap: 8px; }
+.filters-check input { width: auto; }
 
 /* Collection grid */
 .collection-grid {
@@ -485,6 +489,27 @@ main {
 }
 .completed-by-member { white-space: nowrap; }
 .mini-card-badge svg { width: 13px; height: 13px; display: block; }
+/* Traded-away tiles (v0.24): the cover dims and a corner marker says
+   "gone", while the completed checks keep the solve record visible. */
+.mini-card-gone .item-card-image img {
+  filter: grayscale(0.7);
+  opacity: 0.55;
+}
+.mini-card-gone-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  box-shadow: 0 0 0 2px var(--bg-page), var(--shadow-sm);
+}
+.mini-card-gone-badge svg { width: 13px; height: 13px; display: block; }
 .view-toggle {
   display: flex;
   gap: 4px;

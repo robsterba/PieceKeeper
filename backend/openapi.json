@@ -155,6 +155,18 @@
             ],
             "title": "Borrower"
           },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
           "completions_count": {
             "title": "Completions Count",
             "type": "integer"
@@ -5364,6 +5376,16 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_traded",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Traded",
+              "type": "boolean"
             }
           }
         ],

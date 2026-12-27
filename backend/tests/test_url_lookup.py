@@ -254,6 +254,30 @@ async def test_fetch_ok_reads_html(monkeypatch):
     assert seen["sni"] == "www.puzzlewarehouse.com"
 
 
+async def test_fetch_sends_browser_grade_headers(monkeypatch):
+    """Store bot-walls fingerprint the whole header set (AWS WAF started
+    challenging the old tool-style headers on Puzzle Warehouse): the page
+    fetch must read like a browser navigation or real product pages come
+    back as unexecutable JS challenges."""
+    _pin_dns(monkeypatch)
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update({k: v for k, v in request.headers.items()})
+        return httpx.Response(200, text=RETAILER_HTML, headers={"Content-Type": "text/html"})
+
+    result = await service.fetch_page(
+        "https://www.puzzlewarehouse.com/p/bookshop/", transport=_mock(handler)
+    )
+    assert result.status == "ok"
+    assert seen["user-agent"].startswith("Mozilla/5.0")
+    assert seen["accept"].startswith("text/html")
+    assert seen["accept-language"] == "en-US,en;q=0.9"
+    assert seen["sec-fetch-dest"] == "document"
+    assert seen["sec-fetch-mode"] == "navigate"
+    assert seen["upgrade-insecure-requests"] == "1"
+
+
 async def test_fetch_follows_safe_redirects(monkeypatch):
     _pin_dns(monkeypatch)
 
@@ -326,6 +350,7 @@ async def test_fetch_image_reads_bytes_and_sends_image_accept(monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["accept"] = request.headers.get("Accept")
+        seen["sec_fetch_dest"] = request.headers.get("Sec-Fetch-Dest")
         return httpx.Response(200, content=_tiny_png(), headers={"Content-Type": "image/png"})
 
     data, content_type = await service.fetch_image(
@@ -334,6 +359,7 @@ async def test_fetch_image_reads_bytes_and_sends_image_accept(monkeypatch):
     assert data == _tiny_png()
     assert content_type == "image/png"
     assert seen["accept"].startswith("image/")  # CDNs 403 text/html Accepts
+    assert seen["sec_fetch_dest"] == "image"  # the fetch reads as an image load
 
 
 async def test_fetch_image_rejects_non_image_answers(monkeypatch):
@@ -350,6 +376,24 @@ async def test_fetch_image_rejects_non_image_answers(monkeypatch):
 
     json_api = _mock(lambda request: httpx.Response(200, json={"nope": True}))
     assert await service.fetch_image("https://cdn.example.com/x", transport=json_api) is None
+
+
+async def test_fetch_image_accepts_bare_image_content_type(monkeypatch):
+    """Some store CDNs answer with "Content-Type: image" — no subtype. The
+    bytes are real images (PIL downstream is the authority); the old
+    image/-prefix gate discarded them and every mirror for the CDN's
+    puzzles failed with a 422 (seen live on Puzzle Warehouse's CDN)."""
+    _pin_dns(monkeypatch)
+    transport = _mock(
+        lambda request: httpx.Response(
+            200, content=_tiny_png(), headers={"Content-Type": "image"}
+        )
+    )
+    data, content_type = await service.fetch_image(
+        "https://cdn.example.com/box.webp", transport=transport
+    )
+    assert data == _tiny_png()
+    assert content_type == "image"
 
 
 async def test_fetch_image_retries_dead_https_over_plain_http(monkeypatch):

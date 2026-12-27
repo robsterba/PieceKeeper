@@ -48,6 +48,20 @@ class ItemInfo:
     piece_count: int
 
 
+def record_completed(item: CollectionItem, when: date | None = None) -> None:
+    """Stamp the permanent completion record (v0.24): the earliest known
+    date the item was finished.
+
+    Never clears — a later status move (traded away, lent out, wishlist)
+    answers "where is it now", while this answers "did we ever finish it".
+    The earliest-date rule keeps a backdated completion truthful.
+    """
+    if when is None:
+        when = date.today()
+    if item.completed_at is None or when < item.completed_at:
+        item.completed_at = when
+
+
 def normalize_tag_name(name: str) -> str:
     return " ".join(name.split()).strip()
 
@@ -121,6 +135,7 @@ async def add_item(
     lent_out_at: date | None,
     notes: str | None,
     tags: list[str],
+    completed_at: date | None = None,
 ) -> tuple[CollectionItem, Puzzle]:
     """Add a puzzle to a workspace: find-or-create the catalog entry, then the item.
 
@@ -165,6 +180,8 @@ async def add_item(
     if status == STATUS_LENT_OUT:
         item.borrower = borrower
         item.lent_out_at = lent_out_at or date.today()
+    if status == STATUS_COMPLETED:
+        record_completed(item, completed_at)
     session.add(item)
     await session.flush()
     await _set_tags(session, item, tags)
@@ -272,6 +289,8 @@ async def add_pack(
         if status == STATUS_LENT_OUT:
             item.borrower = borrower
             item.lent_out_at = lent_out_at or date.today()
+        if status == STATUS_COMPLETED:
+            record_completed(item)
         session.add(item)
         await session.flush()
         await _set_tags(session, item, tags)
@@ -352,8 +371,14 @@ async def list_items(
     sort: str = "created_desc",
     limit: int = 50,
     offset: int = 0,
+    include_traded: bool = False,
 ) -> tuple[list[tuple[CollectionItem, Puzzle]], int]:
-    """Search + filters + pagination across all the user's workspaces."""
+    """Search + filters + pagination across all the user's workspaces.
+
+    v0.24: traded-away items leave the default view (the shelf reads as
+    "what I have"), unless ``include_traded`` asks for the history or a
+    status filter names them explicitly.
+    """
     workspace_ids = await workspace_service.list_workspace_ids(session, user_id)
     if not workspace_ids:
         return [], 0
@@ -367,6 +392,8 @@ async def list_items(
         min_pieces=min_pieces,
         max_pieces=max_pieces,
     )
+    if status is None and not include_traded:
+        filtered = filtered.where(CollectionItem.status != STATUS_TRADED_AWAY)
 
     id_subquery = filtered.with_only_columns(CollectionItem.id).distinct().subquery()
     total = (await session.execute(select(func.count()).select_from(id_subquery))).scalar_one()
@@ -460,6 +487,8 @@ async def update_item(
             item.borrower = None
             item.lent_out_at = None
         item.status = patch.status
+        if item.status == STATUS_COMPLETED:
+            record_completed(item)
     elif item.status == STATUS_LENT_OUT and patch.borrower:
         # Already lent out; update the borrower without a status change.
         item.borrower = patch.borrower
@@ -501,16 +530,24 @@ async def mark_in_progress(session: AsyncSession, item_id: uuid.UUID) -> None:
     item.status = STATUS_IN_PROGRESS
 
 
-async def mark_completed(session: AsyncSession, item_id: uuid.UUID) -> None:
+async def mark_completed(
+    session: AsyncSession, item_id: uuid.UUID, finished_at: date | None = None
+) -> None:
     """Flip an item to completed (v0.17) — a logged completion means it was
     finished, whatever the shelf status said.
 
     Called by the completions module after its own scoping check, so no
-    user scoping here. No-op when already completed (updated_at untouched).
-    Leaving lent_out clears the lending fields, same rule as update_item.
+    user scoping here. No-op on status when already completed (updated_at
+    untouched), but the permanent completion record still takes the
+    completion's date (v0.24) — a backdated second solve moves the
+    earliest-known date back. Leaving lent_out clears the lending fields,
+    same rule as update_item.
     """
     item = await session.get(CollectionItem, item_id)
-    if item is None or item.status == STATUS_COMPLETED:
+    if item is None:
+        return
+    record_completed(item, finished_at)
+    if item.status == STATUS_COMPLETED:
         return
     if item.status == STATUS_LENT_OUT:
         item.borrower = None
@@ -656,7 +693,7 @@ async def export_rows(session: AsyncSession, user_id: uuid.UUID) -> list[dict]:
     # check, so a top-level import would be circular at load time.
     from app.modules.completions import service as completions_service
 
-    pairs, _total = await list_items(session, user_id, limit=1_000_000)
+    pairs, _total = await list_items(session, user_id, limit=1_000_000, include_traded=True)
     item_ids = [item.id for item, _ in pairs]
     tags = await tag_names_map(session, item_ids)
     counts = await completions_service.count_by_item(session, item_ids)
@@ -683,6 +720,7 @@ async def export_rows(session: AsyncSession, user_id: uuid.UUID) -> list[dict]:
             "your_rating": ratings.get(item.id),
             "borrower": item.borrower,
             "lent_out_at": item.lent_out_at.isoformat() if item.lent_out_at else None,
+            "completed_at": item.completed_at.isoformat() if item.completed_at else None,
             "notes": item.notes,
             "tags": tags.get(item.id, []),
             "completions_count": counts.get(item.id, 0),
@@ -795,6 +833,15 @@ def _parse_import_row(
         except ValueError:
             return None, f"lent_out_at must be an ISO date (got {lent_raw!r})"
 
+    # The permanent completion record (v0.24) round-trips with the export.
+    completed_raw = _cell(row, headers, "completed_at")
+    completed_at = None
+    if completed_raw is not None:
+        try:
+            completed_at = date.fromisoformat(completed_raw)
+        except ValueError:
+            return None, f"completed_at must be an ISO date (got {completed_raw!r})"
+
     tags_raw = _cell(row, headers, "tags")
     tags = [tag.strip() for tag in (tags_raw or "").split(";") if tag.strip()]
 
@@ -827,6 +874,7 @@ def _parse_import_row(
         "your_rating": your_rating,
         "borrower": borrower,
         "lent_out_at": lent_out_at,
+        "completed_at": completed_at,
         "notes": _cell(row, headers, "notes"),
         "tags": tags,
     }, None

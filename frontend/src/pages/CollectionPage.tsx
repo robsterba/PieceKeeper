@@ -18,6 +18,7 @@ import { flushQueue, getQueuedAdds } from "../offline/queue";
 
 const VIEW_KEY = "piecekeeper-collection-view";
 const PAGE_SIZE_KEY = "piecekeeper-collection-page-size";
+const SHOW_TRADED_KEY = "piecekeeper-collection-show-traded";
 
 /** Page sizes the pagination bar offers. Discrete steps, not free input:
  * 200 is the backend's per-request cap, and doubling steps keep the pager
@@ -102,6 +103,16 @@ export function CollectionPage() {
   const [pieces, setPieces] = useState("");
   const [sort, setSort] = useState<CollectionSort>("created_desc");
   const [offset, setOffset] = useState(0);
+  // Traded-away history (v0.24): off by default so the list reads as the
+  // shelf ("what I have"); the toggle in the filter sheet brings the gone
+  // puzzles back. Persisted per device like the view and page size.
+  const [showTraded, setShowTraded] = useState(() => {
+    const saved = window.localStorage.getItem(SHOW_TRADED_KEY);
+    return saved === null ? false : saved === "true";
+  });
+  useEffect(() => {
+    window.localStorage.setItem(SHOW_TRADED_KEY, String(showTraded));
+  }, [showTraded]);
   // Filter consolidation (v0.18): status, pieces, tag, and sort live behind
   // one toggle so the bar itself is a search box, the toggle, and the view
   // switch — no more multi-row wraps on phones.
@@ -121,6 +132,7 @@ export function CollectionPage() {
         sort,
         limit: pageSize,
         offset,
+        include_traded: showTraded,
       });
       setItems(page.items);
       setTotal(page.total);
@@ -129,7 +141,7 @@ export function CollectionPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, status, tag, pieces, sort, offset, pageSize]);
+  }, [q, status, tag, pieces, sort, offset, pageSize, showTraded]);
 
   useEffect(() => {
     void load();
@@ -325,6 +337,17 @@ export function CollectionPage() {
                   <option value="pieces_asc">Fewest pieces</option>
                 </select>
               </label>
+              <label className="filters-check">
+                <input
+                  type="checkbox"
+                  checked={showTraded}
+                  onChange={(e) => {
+                    setShowTraded(e.target.checked);
+                    setOffset(0);
+                  }}
+                />
+                Show traded away
+              </label>
               {activeFilters ? (
                 <button
                   type="button"
@@ -357,6 +380,19 @@ export function CollectionPage() {
             <Link to="/items/new" className="btn">
               Add puzzle
             </Link>
+          ) : null}
+          {!hasFilters && !showTraded ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="empty-show-traded"
+              onClick={() => {
+                setShowTraded(true);
+                setOffset(0);
+              }}
+            >
+              Show traded away
+            </button>
           ) : null}
         </div>
       ) : null}

@@ -60,6 +60,28 @@ describe("PuzzleImage lazy mirroring (v0.10.2)", () => {
     );
   });
 
+  it("does not retry a failed mirror within the page session", async () => {
+    // A dead CDN link used to re-fire the mirror fetch on every mount —
+    // every view of the puzzle logged another 422. One attempt per page
+    // load; a reload (or a fixed fetch) retries.
+    mocked.mockRejectedValue(new Error("cdn unreachable"));
+    const dead = puzzle({ id: "22222222-2222-2222-2222-222222222222" });
+
+    const first = render(<PuzzleImage puzzle={dead} />);
+    await waitFor(() => expect(mocked).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    const second = render(<PuzzleImage puzzle={dead} />);
+    await waitFor(() =>
+      expect(second.getByRole("img")).toHaveAttribute(
+        "src",
+        "https://cdn.example.com/bookshop.jpg",
+      ),
+    );
+    expect(mocked).toHaveBeenCalledTimes(1);
+    second.unmount();
+  });
+
   it("never mirrors local URLs, absent URLs, or form previews", () => {
     const local = render(
       <PuzzleImage puzzle={puzzle({ image_url: "/api/v1/media/catalog/x" })} />,

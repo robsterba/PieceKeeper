@@ -376,3 +376,44 @@ describe("ItemDetailPage box image", () => {
     expect(img).toHaveAttribute("alt", "Ravensburger Blossom Bounty");
   });
 });
+
+describe("ItemDetailPage completed record (v0.24)", () => {
+  it("shows the Completed chip beside the Traded away badge", async () => {
+    vi.mocked(getItem).mockResolvedValue(
+      makeItem({ status: "traded_away", completed_at: "2026-11-03" }),
+    );
+    render(
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/items/item-1"]}>
+            <Routes>
+              <Route path="/items/:id" element={<ItemDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>,
+    );
+    const chip = await screen.findByTestId("completed-record-chip");
+    expect(chip).toHaveTextContent(/completed/i);
+    expect(screen.getByText("Traded away", { selector: ".badge" })).toBeVisible();
+  });
+
+  it("shows no chip for a traded-away puzzle that was never solved", async () => {
+    vi.mocked(getItem).mockResolvedValue(
+      makeItem({ status: "traded_away", completed_at: null }),
+    );
+    render(
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/items/item-1"]}>
+            <Routes>
+              <Route path="/items/:id" element={<ItemDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>,
+    );
+    await screen.findByText("Traded away", { selector: ".badge" });
+    expect(screen.queryByTestId("completed-record-chip")).toBeNull();
+  });
+});

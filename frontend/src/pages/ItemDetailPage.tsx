@@ -250,6 +250,15 @@ export function ItemDetailPage() {
           <Link to="/" className="back-link">Collection</Link>
           <h1>{item.puzzle.title}</h1>
           <StatusBadge status={item.status} />
+          {item.completed_at != null && item.status !== "completed" ? (
+            <span className="chip" data-testid="completed-record-chip">
+              Completed{" "}
+              {new Date(`${item.completed_at}T00:00:00`).toLocaleDateString(undefined, {
+                month: "short",
+                year: "numeric",
+              })}
+            </span>
+          ) : null}
           {item.puzzle.pack_index != null ? (
             <span className="chip" data-testid="pack-chip">
               Part {item.puzzle.pack_index} of {item.puzzle.pack_size}
