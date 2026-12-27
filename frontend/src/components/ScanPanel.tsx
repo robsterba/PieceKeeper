@@ -20,6 +20,65 @@ import {
 
 type ScanState = "starting" | "scanning" | "lookup" | "camera-error";
 
+/** The camera <video> with its lifecycle tied to the element: opens on
+ * mount, releases the stream on unmount, pauses the moment a lookup
+ * starts (no double scans, no camera light while the request runs).
+ *
+ * The camera used to open in a ScanPanel-level effect with stable deps,
+ * which ran exactly once per page — so "Scan something else" remounted
+ * a fresh <video> that nothing ever reopened, and the panel hung on
+ * "Starting camera…" until the page was reloaded (seen on Android).
+ * Mounting the camera as its own component makes React's element
+ * lifecycle do the bookkeeping. */
+function ScanCamera({
+  paused,
+  onBarcode,
+  onReady,
+  onError,
+}: {
+  paused: boolean;
+  onBarcode: (barcode: string) => void;
+  onReady: () => void;
+  onError: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const scannerRef = useRef<BarcodeScanner | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const video = videoRef.current;
+    if (!video) return;
+    (async () => {
+      try {
+        const scanner = await openBarcodeScanner(video);
+        if (cancelled) {
+          scanner.stop();
+          return;
+        }
+        scannerRef.current = scanner;
+        await scanner.start(onBarcode);
+        if (!cancelled) onReady();
+      } catch {
+        if (!cancelled) onError();
+      }
+    })();
+    return () => {
+      cancelled = true;
+      scannerRef.current?.stop();
+      scannerRef.current = null;
+    };
+  }, [onBarcode, onReady, onError]);
+
+  useEffect(() => {
+    if (paused) {
+      scannerRef.current?.stop();
+      scannerRef.current = null;
+    }
+  }, [paused]);
+
+  return <video ref={videoRef} playsInline muted className="scan-video" />;
+}
+
 interface CorrectForm {
   brand: string;
   title: string;
@@ -47,8 +106,6 @@ function prefillCorrectForm(puzzle: PuzzleOut): CorrectForm {
  * corrected — a non-contributor's correction verifies it (plan §6 step 6). */
 export function ScanPanel() {
   const navigate = useNavigate();
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const scannerRef = useRef<BarcodeScanner | null>(null);
   const [state, setState] = useState<ScanState>("starting");
   const [manual, setManual] = useState("");
   // The barcode the current lookup was for, camera-detected or typed: the
@@ -81,54 +138,29 @@ export function ScanPanel() {
     };
   }, []);
 
-  const stopCamera = useCallback(() => {
-    scannerRef.current?.stop();
-    scannerRef.current = null;
+  const onBarcode = useCallback(async (barcode: string) => {
+    // "lookup" pauses the camera (ScanCamera) while the request runs; the
+    // stream fully releases when the result unmounts the scan view.
+    setScanned(barcode);
+    setState("lookup");
+    setError(null);
+    setNotice(null);
+    try {
+      setResult(await lookupBarcode(barcode));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Lookup failed — try again");
+      setResult(null);
+    }
   }, []);
 
-  const onBarcode = useCallback(
-    async (barcode: string) => {
-      stopCamera();
-      setScanned(barcode);
-      setState("lookup");
-      setError(null);
-      setNotice(null);
-      try {
-        setResult(await lookupBarcode(barcode));
-      } catch (err) {
-        setError(err instanceof ApiError ? err.detail : "Lookup failed — try again");
-        setResult(null);
-      }
-    },
-    [stopCamera],
+  // "scanning" only ever follows "starting": a camera that finishes
+  // opening after the flow moved on (slow getUserMedia racing a fast
+  // manual lookup) must not flip the state back.
+  const onCameraReady = useCallback(
+    () => setState((s) => (s === "starting" ? "scanning" : s)),
+    [],
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    const video = videoRef.current;
-    if (!video) return;
-
-    (async () => {
-      try {
-        const scanner = await openBarcodeScanner(video);
-        if (cancelled) {
-          scanner.stop();
-          return;
-        }
-        scannerRef.current = scanner;
-        await scanner.start(onBarcode);
-        if (!cancelled) setState("scanning");
-      } catch {
-        if (!cancelled) setState("camera-error");
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      scannerRef.current?.stop();
-      scannerRef.current = null;
-    };
-  }, [onBarcode]);
+  const onCameraError = useCallback(() => setState("camera-error"), []);
 
   async function onManualLookup(event: React.FormEvent) {
     event.preventDefault();
@@ -252,7 +284,12 @@ export function ScanPanel() {
         {result ? null : (
           <>
             <div className="scan-video-wrap" data-scan-state={state}>
-              <video ref={videoRef} playsInline muted className="scan-video" />
+              <ScanCamera
+                paused={state === "lookup"}
+                onBarcode={onBarcode}
+                onReady={onCameraReady}
+                onError={onCameraError}
+              />
               {state === "starting" ? <p className="scan-hint">Starting camera…</p> : null}
               {state === "scanning" ? (
                 <p className="scan-hint">Point at the puzzle box barcode…</p>

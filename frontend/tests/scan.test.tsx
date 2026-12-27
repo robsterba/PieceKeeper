@@ -156,6 +156,37 @@ describe("ScanPanel", () => {
     expect(screen.queryByText("No match yet")).not.toBeInTheDocument();
   });
 
+  it("reopens the camera after Scan something else (Android hang)", async () => {
+    // Regression: the camera opened in a once-per-page effect, so the
+    // remounted <video> after a rescan never reopened it — the panel hung
+    // on "Starting camera…" until a full page reload.
+    vi.mocked(lookupBarcode).mockResolvedValue(notFoundLookup);
+    // The scanner mock is file-global; count this test's cameras only.
+    vi.mocked(openBarcodeScanner).mockClear();
+    vi.mocked(openBarcodeScanner)
+      // First camera: detects like a real phone.
+      .mockResolvedValueOnce({
+        start: async (onBarcode: (barcode: string) => void) => {
+          onBarcode("4222233344455");
+        },
+        stop: vi.fn(),
+      })
+      // Second camera: opens and waits — proves the restart happened.
+      .mockResolvedValueOnce({ start: vi.fn(), stop: vi.fn() });
+    renderScan();
+
+    await screen.findByText("No match yet");
+    expect(vi.mocked(openBarcodeScanner)).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Scan something else" }));
+
+    await waitFor(() =>
+      expect(vi.mocked(openBarcodeScanner)).toHaveBeenCalledTimes(2),
+    );
+    // The fresh camera reached the scanning state, not a stuck loader.
+    expect(await screen.findByText("Point at the puzzle box barcode…")).toBeInTheDocument();
+  });
+
   it("surfaces lookup failures without losing the manual form", async () => {
     vi.mocked(lookupBarcode).mockRejectedValue(new Error("offline"));
     renderScan();
