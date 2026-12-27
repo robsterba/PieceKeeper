@@ -10,7 +10,11 @@ import { setReshelvePromptEnabled } from "../prefs";
  * of a trip through edit. Chips are the locations the household already
  * uses (reusing shelf names instead of forking near-duplicates, like the
  * form datalists); the input covers new ones. Skip keeps the stored
- * location as-is; the checkbox retires the prompt for good. */
+ * location as-is; the checkbox retires the prompt for good.
+ *
+ * v0.22: the same moment knows whether every piece made it back. "All
+ * there" / "Missing some" chips ride along with the save — untouched
+ * means untouched. */
 export function ReshelvePrompt({
   item,
   onDone,
@@ -22,6 +26,12 @@ export function ReshelvePrompt({
   const [value, setValue] = useState(item.storage_location ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Pieces quick-set: `touched` gates the PATCH field so an ignored row
+  // never rewrites the item's count. The count is held raw (an empty
+  // input is mid-typing, not a zero) and clamped at save.
+  const [piecesTouched, setPiecesTouched] = useState(false);
+  const [missingMode, setMissingMode] = useState(false);
+  const [missing, setMissing] = useState("1");
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -30,6 +40,9 @@ export function ReshelvePrompt({
     try {
       await updateItem(item.id, {
         storage_location: value.trim() ? value.trim() : null,
+        ...(piecesTouched
+          ? { missing_pieces: missingMode ? Math.max(1, Math.round(Number(missing) || 1)) : 0 }
+          : {}),
       });
       onDone();
     } catch (err) {
@@ -72,6 +85,42 @@ export function ReshelvePrompt({
           <option key={location} value={location} />
         ))}
       </datalist>
+      <div className="reshelve-pieces" role="group" aria-label="Pieces back?">
+        <span className="muted">Pieces back?</span>
+        <button
+          type="button"
+          className={`chip reshelve-chip${piecesTouched && !missingMode ? " selected" : ""}`}
+          aria-pressed={piecesTouched && !missingMode}
+          onClick={() => {
+            setPiecesTouched(true);
+            setMissingMode(false);
+          }}
+        >
+          All there
+        </button>
+        <button
+          type="button"
+          className={`chip reshelve-chip${piecesTouched && missingMode ? " selected" : ""}`}
+          aria-pressed={piecesTouched && missingMode}
+          onClick={() => {
+            setPiecesTouched(true);
+            setMissingMode(true);
+          }}
+        >
+          Missing some
+        </button>
+        {piecesTouched && missingMode ? (
+          <input
+            type="number"
+            min={1}
+            step={1}
+            value={missing}
+            aria-label="How many missing"
+            data-testid="reshelve-missing"
+            onChange={(event) => setMissing(event.target.value)}
+          />
+        ) : null}
+      </div>
       <div className="reshelve-actions">
         <button type="submit" className="btn" disabled={saving}>
           Save location

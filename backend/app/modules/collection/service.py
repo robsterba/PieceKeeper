@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import Select, delete, func, select
+from sqlalchemy import Select, and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog import service as catalog_service
@@ -253,6 +253,51 @@ async def list_items(
     stmt = filtered.order_by(order).offset(offset).limit(limit)
     rows = (await session.execute(stmt)).all()
     return [(row[0], row[1]) for row in rows], total
+
+
+async def find_duplicates(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    brand: str | None = None,
+    title: str | None = None,
+    barcode: str | None = None,
+) -> list[tuple[CollectionItem, Puzzle]]:
+    """v0.22 duplicate guard: does the user already hold this puzzle?
+
+    Matches the same brand+title (case- and whitespace-insensitive — the
+    same tolerance as the tag suggestions, so "Ravensburger" meets
+    "ravensburger ") or the same barcode, across every workspace they can
+    see (a shared household's shelf counts). Any status matches — a
+    wishlist or traded-away hit is exactly the duplicate worth naming.
+    Nothing usable to match on means no matches, never an error: the guard
+    is a courtesy stop, not a gate.
+    """
+    brand_clean = (brand or "").strip().lower()
+    title_clean = (title or "").strip().lower()
+    barcode_clean = (barcode or "").strip()
+
+    match = None
+    if brand_clean and title_clean:
+        match = and_(
+            func.lower(func.trim(Puzzle.brand)) == brand_clean,
+            func.lower(func.trim(Puzzle.title)) == title_clean,
+        )
+    if barcode_clean:
+        barcode_match = Puzzle.barcode == barcode_clean
+        match = barcode_match if match is None else or_(match, barcode_match)
+    if match is None:
+        return []
+
+    workspace_ids = await workspace_service.list_workspace_ids(session, user_id)
+    if not workspace_ids:
+        return []
+
+    stmt = (
+        _items_join(workspace_ids).where(match).order_by(CollectionItem.created_at.desc()).limit(5)
+    )
+    rows = (await session.execute(stmt)).all()
+    return [(row[0], row[1]) for row in rows]
 
 
 async def update_item(

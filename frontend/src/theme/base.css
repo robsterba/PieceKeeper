@@ -919,6 +919,13 @@ main {
   color: var(--on-accent);
 }
 .reshelve-actions { display: flex; gap: 8px; }
+.reshelve-pieces { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.reshelve-pieces input { width: 5rem; }
+
+/* Duplicate guard (v0.22): the add form's "you already have this" stop */
+.duplicate-notice { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.duplicate-notice .moderation-list { margin: 0; }
+.duplicate-line { margin: 0; }
 
 /* Moderation (superuser catalog triage) */
 .moderation-list {

@@ -462,3 +462,69 @@ async def test_traded_away_clears_the_storage_location(api, solo):
     stubborn = await patch_item(api, tokens, added["id"], {"storage_location": "Loft"})
     assert stubborn.status_code == 200
     assert stubborn.json()["storage_location"] is None
+
+
+async def test_duplicate_guard_matches_brand_and_title_any_case(api, solo):
+    """v0.22: the add form asks before creating a second copy. The match
+    tolerates case and stray whitespace — the same courtesy as the tag
+    suggestions — and never guesses on a partial name."""
+    marker = uuid.uuid4().hex[:6]
+    added = await add_item(api, solo["tokens"], puzzle=_puzzle(marker), status="wishlist")
+
+    found = await api.get(
+        "/api/v1/collection/duplicates",
+        params={"brand": f" brand {marker} ", "title": f"TITLE {marker}"},
+        headers=bearer(solo["tokens"]),
+    )
+    assert found.status_code == 200
+    body = found.json()
+    assert [item["id"] for item in body["items"]] == [added["id"]]
+    assert body["items"][0]["status"] == "wishlist"
+    assert body["items"][0]["brand"] == f"Brand {marker}"
+
+    # A different puzzle is not a duplicate.
+    other = await api.get(
+        "/api/v1/collection/duplicates",
+        params={"brand": f"Brand {marker}", "title": "Some Other Title"},
+        headers=bearer(solo["tokens"]),
+    )
+    assert other.json() == {"items": []}
+
+    # Nothing usable to match on means no matches, never an error.
+    empty = await api.get("/api/v1/collection/duplicates", headers=bearer(solo["tokens"]))
+    assert empty.status_code == 200
+    assert empty.json() == {"items": []}
+
+
+async def test_duplicate_guard_matches_barcode(api, solo):
+    barcode = f"400{uuid.uuid4().hex[:10]}"
+    await add_item(api, solo["tokens"], puzzle=_puzzle(uuid.uuid4().hex[:6], barcode=barcode))
+
+    found = await api.get(
+        "/api/v1/collection/duplicates",
+        params={"barcode": barcode},
+        headers=bearer(solo["tokens"]),
+    )
+    assert found.status_code == 200
+    assert len(found.json()["items"]) == 1
+
+
+async def test_duplicate_guard_stays_within_the_users_shelves(api, admin, solo):
+    """Another household's identical puzzle is not this user's duplicate."""
+    marker = uuid.uuid4().hex[:6]
+    stranger = await invited_user(api, admin, f"guard{marker[:6]}", PASSWORD)
+    await add_item(api, stranger["tokens"], puzzle=_puzzle(marker))
+
+    mine = await api.get(
+        "/api/v1/collection/duplicates",
+        params={"brand": f"Brand {marker}", "title": f"Title {marker}"},
+        headers=bearer(solo["tokens"]),
+    )
+    assert mine.json() == {"items": []}
+
+    theirs = await api.get(
+        "/api/v1/collection/duplicates",
+        params={"brand": f"Brand {marker}", "title": f"Title {marker}"},
+        headers=bearer(stranger["tokens"]),
+    )
+    assert len(theirs.json()["items"]) == 1

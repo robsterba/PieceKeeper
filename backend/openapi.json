@@ -470,6 +470,57 @@
         "title": "DuplicateGroupOut",
         "type": "object"
       },
+      "DuplicateListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "DuplicateListOut",
+        "type": "object"
+      },
+      "DuplicateOut": {
+        "description": "One collection item the add-form guard matched (v0.22): enough to say\n\"you already have this\" and link to it, no more.",
+        "properties": {
+          "brand": {
+            "title": "Brand",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "piece_count": {
+            "title": "Piece Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "brand",
+          "title",
+          "piece_count"
+        ],
+        "title": "DuplicateOut",
+        "type": "object"
+      },
       "EnrichmentStatus": {
         "description": "Provider answers cached so far \u2014 proof the whole chain ran.",
         "properties": {
@@ -4678,6 +4729,93 @@
         "summary": "Mirror the entry's external image URL into local storage",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/api/v1/collection/duplicates": {
+      "get": {
+        "description": "v0.22 preflight for the add form: same brand+title (case-insensitive)\nor same barcode among the user's items, any status. The form turns a\nnon-empty answer into \"you already have this \u2014 open it or add anyway\".",
+        "operationId": "find_duplicates_api_v1_collection_duplicates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "brand",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand"
+            }
+          },
+          {
+            "in": "query",
+            "name": "title",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Title"
+            }
+          },
+          {
+            "in": "query",
+            "name": "barcode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barcode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Collection items matching a puzzle about to be added (duplicate guard)",
+        "tags": [
+          "collection"
         ]
       }
     },

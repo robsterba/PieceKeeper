@@ -385,6 +385,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collection/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Collection items matching a puzzle about to be added (duplicate guard)
+         * @description v0.22 preflight for the add form: same brand+title (case-insensitive)
+         *     or same barcode among the user's items, any status. The form turns a
+         *     non-empty answer into "you already have this — open it or add anyway".
+         */
+        get: operations["find_duplicates_api_v1_collection_duplicates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collection/export": {
         parameters: {
             query?: never;
@@ -1348,6 +1370,31 @@ export interface components {
             piece_count: number;
             /** Puzzles */
             puzzles: components["schemas"]["PuzzleOut"][];
+            /** Title */
+            title: string;
+        };
+        /** DuplicateListOut */
+        DuplicateListOut: {
+            /** Items */
+            items: components["schemas"]["DuplicateOut"][];
+        };
+        /**
+         * DuplicateOut
+         * @description One collection item the add-form guard matched (v0.22): enough to say
+         *     "you already have this" and link to it, no more.
+         */
+        DuplicateOut: {
+            /** Brand */
+            brand: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Piece Count */
+            piece_count: number;
+            /** Status */
+            status: string;
             /** Title */
             title: string;
         };
@@ -3304,6 +3351,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PuzzleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_duplicates_api_v1_collection_duplicates_get: {
+        parameters: {
+            query?: {
+                brand?: string | null;
+                title?: string | null;
+                barcode?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateListOut"];
                 };
             };
             /** @description Validation Error */

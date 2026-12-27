@@ -89,7 +89,12 @@ async function itemJson(
   request: APIRequestContext,
   token: string,
   itemId: string,
-): Promise<{ status: string; storage_location: string | null; borrower: string | null }> {
+): Promise<{
+  status: string;
+  storage_location: string | null;
+  borrower: string | null;
+  missing_pieces: number | null;
+}> {
   const detail = await request.get(`/api/v1/collection/items/${itemId}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -98,6 +103,7 @@ async function itemJson(
     status: string;
     storage_location: string | null;
     borrower: string | null;
+    missing_pieces: number | null;
   };
 }
 
@@ -271,5 +277,94 @@ test.describe("One-tap lifecycle moves (v0.22)", () => {
     const item = await itemJson(request, user.accessToken, itemId);
     expect(item.status).toBe("traded_away");
     expect(item.storage_location).toBeNull();
+  });
+
+  test("the reshelve prompt records pieces on the way back to the shelf", async ({
+    page,
+    request,
+  }) => {
+    const user = await makeUser(request);
+    const title = marker("Piecekeeper");
+    const itemId = await addItem(request, user.accessToken, {
+      puzzle: { brand: "Lifecycle", title, piece_count: 1000 },
+      status: "in_progress",
+      storage_location: "Shelf A",
+    });
+    await addItem(request, user.accessToken, {
+      puzzle: { brand: "Lifecycle", title: marker("Vocabulary"), piece_count: 500 },
+      status: "unopened",
+      storage_location: "Loft",
+    });
+
+    await loginViaUi(page, user);
+
+    // First solve: two pieces did not make it back.
+    await page.goto(`/items/${itemId}/log`);
+    await page.getByRole("button", { name: "Log completion" }).click();
+    const prompt = page.getByTestId("reshelve-prompt");
+    await expect(prompt).toBeVisible();
+    await prompt.getByRole("button", { name: "Missing some" }).click();
+    await page.getByTestId("reshelve-missing").fill("2");
+    await prompt.getByRole("button", { name: /Save location/i }).click();
+    await expect(prompt).toHaveCount(0);
+
+    await expect(page.getByText("Missing pieces")).toBeVisible();
+    await expect(page.locator(".detail-grid")).toContainText("2");
+    let item = await itemJson(request, user.accessToken, itemId);
+    expect(item.missing_pieces ?? 0).toBe(2);
+
+    // Second solve: the count is a truth-at-the-moment record, so "all
+    // there" clears it again.
+    await page.goto(`/items/${itemId}/log`);
+    await page.getByRole("button", { name: "Log completion" }).click();
+    await expect(prompt).toBeVisible();
+    await prompt.getByRole("button", { name: "All there" }).click();
+    await prompt.getByRole("button", { name: /Save location/i }).click();
+    await expect(prompt).toHaveCount(0);
+    item = await itemJson(request, user.accessToken, itemId);
+    expect(item.missing_pieces ?? 0).toBe(0);
+  });
+
+  test("the add form guards against a second copy of the same puzzle", async ({
+    page,
+    request,
+  }) => {
+    const user = await makeUser(request);
+    const title = marker("Duplicate");
+    const existingId = await addItem(request, user.accessToken, {
+      puzzle: { brand: "Lifecycle", title, piece_count: 1000 },
+      status: "wishlist",
+    });
+
+    await loginViaUi(page, user);
+    await page.goto("/items/new");
+    await page.getByLabel("Brand *").fill("lifecycle"); // case-insensitive match
+    await page.getByLabel("Title *").fill(title);
+    await page.getByLabel("Pieces *").fill("1000");
+    await page.getByRole("button", { name: /add to collection/i }).click();
+
+    // The guard names the shelf copy; Open beats retype.
+    const notice = page.getByTestId("duplicate-notice");
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(title);
+    await notice.getByRole("link", { name: "Open" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/items/${existingId}`));
+
+    // A deliberate second copy still saves — competitions want twins.
+    await page.goto("/items/new");
+    await page.getByLabel("Brand *").fill("Lifecycle");
+    await page.getByLabel("Title *").fill(title);
+    await page.getByLabel("Pieces *").fill("1000");
+    await page.getByRole("button", { name: /add to collection/i }).click();
+    await expect(page.getByTestId("duplicate-notice")).toBeVisible();
+    await page.getByRole("button", { name: /add anyway/i }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+    const listed = await request.get("/api/v1/collection/items", {
+      headers: { Authorization: `Bearer ${user.accessToken}` },
+      params: { q: title },
+    });
+    expect(((await listed.json()) as { total: number }).total).toBe(2);
   });
 });

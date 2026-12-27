@@ -25,6 +25,8 @@ from app.modules.collection.models import CollectionItem
 from app.modules.collection.schemas import (
     CollectionItemOut,
     CollectionListOut,
+    DuplicateListOut,
+    DuplicateOut,
     ImportReportOut,
     ImportRowErrorOut,
     ItemCreate,
@@ -239,6 +241,38 @@ async def list_tags(
     session: AsyncSession = Depends(get_session),
 ) -> list[TagOut]:
     return [TagOut.model_validate(tag) for tag in await service.list_tags(session, user.id)]
+
+
+@router.get(
+    "/duplicates",
+    response_model=DuplicateListOut,
+    summary="Collection items matching a puzzle about to be added (duplicate guard)",
+)
+async def find_duplicates(
+    brand: str | None = None,
+    title: str | None = None,
+    barcode: str | None = None,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> DuplicateListOut:
+    """v0.22 preflight for the add form: same brand+title (case-insensitive)
+    or same barcode among the user's items, any status. The form turns a
+    non-empty answer into "you already have this — open it or add anyway"."""
+    pairs = await service.find_duplicates(
+        session, user.id, brand=brand, title=title, barcode=barcode
+    )
+    return DuplicateListOut(
+        items=[
+            DuplicateOut(
+                id=item.id,
+                status=item.status,
+                brand=puzzle.brand,
+                title=puzzle.title,
+                piece_count=puzzle.piece_count,
+            )
+            for item, puzzle in pairs
+        ]
+    )
 
 
 @router.get(

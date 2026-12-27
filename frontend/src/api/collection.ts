@@ -13,6 +13,8 @@ export type StatsSummaryOut = components["schemas"]["StatsSummaryOut"];
 export type ImportReportOut = components["schemas"]["ImportReportOut"];
 export type RatingOut = components["schemas"]["RatingOut"];
 export type SuggestionsOut = components["schemas"]["SuggestionsOut"];
+export type DuplicateOut = components["schemas"]["DuplicateOut"];
+export type DuplicateListOut = components["schemas"]["DuplicateListOut"];
 export type CompletionMode = components["schemas"]["CompletionCreate"]["mode"];
 
 export const ITEM_STATUSES = [
@@ -65,6 +67,23 @@ export async function listItems(params: ListParams = {}): Promise<CollectionList
 
 export async function getItem(id: string): Promise<CollectionItemOut> {
   return apiJson<CollectionItemOut>(`/api/v1/collection/items/${id}`);
+}
+
+/** v0.22 duplicate guard: does the user already hold this puzzle (same
+ * brand+title or barcode, any status)? The add form turns a non-empty
+ * answer into "open that one / add anyway" instead of a silent second
+ * copy. A failed check never blocks the add. */
+export async function findDuplicates(
+  params: { brand?: string; title?: string; barcode?: string },
+): Promise<DuplicateOut[]> {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) search.set(key, value);
+  }
+  const out = await apiJson<DuplicateListOut>(
+    `/api/v1/collection/duplicates?${search.toString()}`,
+  );
+  return out.items;
 }
 
 export async function addItem(body: ItemCreate): Promise<CollectionItemOut> {

@@ -33,6 +33,7 @@ vi.mock("../src/api/collection", async (importOriginal) => {
     logCompletion: vi.fn(),
     fetchSuggestions: vi.fn(),
     updateItem: vi.fn(),
+    findDuplicates: vi.fn(),
   };
 });
 
@@ -56,6 +57,7 @@ import {
   addItem,
   fetchStatsSummary,
   fetchSuggestions,
+  findDuplicates,
   getItem,
   listCompletions,
   listItems,
@@ -123,6 +125,8 @@ beforeEach(() => {
   vi.mocked(uploadPuzzleImage).mockReset();
   vi.mocked(listPhotos).mockReset().mockResolvedValue([]);
   vi.mocked(listCompletions).mockReset().mockResolvedValue([]);
+  // The duplicate guard defaults to "no matches"; specific tests say otherwise.
+  vi.mocked(findDuplicates).mockReset().mockResolvedValue([]);
 });
 
 describe("formatDuration", () => {
@@ -355,6 +359,64 @@ describe("AddItemPage", () => {
     await user.click(screen.getByRole("button", { name: /add to collection/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/BORROWER_REQUIRED/i);
   });
+
+  // ---- Duplicate guard (v0.22) ----------------------------------------------
+
+  it("offers the existing puzzle before saving a second copy", async () => {
+    vi.mocked(findDuplicates).mockResolvedValue([
+      {
+        id: "item-9",
+        status: "wishlist",
+        brand: "Ravensburger",
+        title: "Blossom Bounty",
+        piece_count: 1000,
+      },
+    ]);
+    vi.mocked(addItem).mockResolvedValue(makeItem());
+    const user = userEvent.setup();
+    renderPage(<AddItemPage />);
+
+    await user.type(screen.getByLabelText(/^brand \*/i), "Ravensburger");
+    await user.type(screen.getByLabelText(/^title \*/i), "Blossom Bounty");
+    await user.type(screen.getByLabelText(/^pieces \*/i), "1000");
+    await user.click(screen.getByRole("button", { name: /add to collection/i }));
+
+    // The guard stops the save and names the shelf copy.
+    const notice = await screen.findByTestId("duplicate-notice");
+    expect(notice).toBeVisible();
+    expect(within(notice).getByText("Wishlist")).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Blossom Bounty" }),
+    ).toHaveAttribute("href", "/items/item-9");
+    expect(addItem).not.toHaveBeenCalled();
+
+    // "Add anyway" saves the deliberate second copy.
+    await user.click(screen.getByRole("button", { name: /add anyway/i }));
+    await waitFor(() => expect(addItem).toHaveBeenCalledTimes(1));
+  });
+
+  it("editing the form dismisses a stale duplicate notice", async () => {
+    vi.mocked(findDuplicates).mockResolvedValue([
+      {
+        id: "item-9",
+        status: "unopened",
+        brand: "Ravensburger",
+        title: "Blossom Bounty",
+        piece_count: 1000,
+      },
+    ]);
+    const user = userEvent.setup();
+    renderPage(<AddItemPage />);
+
+    await user.type(screen.getByLabelText(/^brand \*/i), "Ravensburger");
+    await user.type(screen.getByLabelText(/^title \*/i), "Blossom Bounty");
+    await user.type(screen.getByLabelText(/^pieces \*/i), "1000");
+    await user.click(screen.getByRole("button", { name: /add to collection/i }));
+    expect(await screen.findByTestId("duplicate-notice")).toBeVisible();
+
+    await user.type(screen.getByLabelText(/^title \*/i), "!");
+    expect(screen.queryByTestId("duplicate-notice")).toBeNull();
+  });
 });
 
 describe("LogCompletionPage", () => {
@@ -490,6 +552,51 @@ describe("LogCompletionPage", () => {
     await waitFor(() => expect(logCompletion).toHaveBeenCalled());
     expect(screen.queryByTestId("reshelve-prompt")).toBeNull();
     expect(getItem).toHaveBeenCalledTimes(1); // the title lookup only
+  });
+
+  // ---- Pieces on the way back (v0.22) ----------------------------------------
+
+  it("records missing pieces in the same breath as the shelf", async () => {
+    vi.mocked(getItem).mockResolvedValue(makeItem({ storage_location: "Shelf A" }));
+    vi.mocked(logCompletion).mockResolvedValue(makeCompletion());
+    renderAtLogPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /log completion/i }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Missing some" }),
+    );
+    const count = screen.getByTestId("reshelve-missing");
+    await userEvent.clear(count);
+    await userEvent.type(count, "2");
+    await userEvent.click(screen.getByRole("button", { name: /save location/i }));
+
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-1", {
+        storage_location: "Shelf A",
+        missing_pieces: 2,
+      }),
+    );
+  });
+
+  it("all there clears a recorded missing count; an ignored row changes nothing", async () => {
+    vi.mocked(getItem).mockResolvedValue(
+      makeItem({ storage_location: "Shelf A", missing_pieces: 3 }),
+    );
+    vi.mocked(logCompletion).mockResolvedValue(makeCompletion());
+    renderAtLogPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /log completion/i }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "All there" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /save location/i }));
+
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-1", {
+        storage_location: "Shelf A",
+        missing_pieces: 0,
+      }),
+    );
   });
 });
 

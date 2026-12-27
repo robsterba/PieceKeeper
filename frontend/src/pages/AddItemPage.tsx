@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { uploadPuzzleImage } from "../api/catalog";
@@ -7,9 +7,12 @@ import {
   ITEM_STATUSES,
   STATUS_LABELS,
   addItem,
+  findDuplicates,
+  type DuplicateOut,
   type ItemCreate,
   type ItemStatus,
 } from "../api/collection";
+import { StatusBadge } from "../components/StatusBadge";
 import { listWorkspaces, type WorkspaceOut } from "../api/workspaces";
 import { lookupUrl, type UrlLookupOut } from "../api/urlIngest";
 import { enqueueAdd, isNetworkError } from "../offline/queue";
@@ -88,6 +91,11 @@ export function AddItemPage() {
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Duplicate guard (v0.22): the preflight answer for the current
+  // brand+title/barcode, shown until the form changes or the user says
+  // "add anyway" (deliberate second copies are legitimate — competitions).
+  const [duplicates, setDuplicates] = useState<DuplicateOut[] | null>(null);
+  const [dupAck, setDupAck] = useState(false);
   const [workspaces, setWorkspaces] = useState<WorkspaceOut[] | null>(null);
   const [addTo, setAddTo] = useState<string | null>(null);
   // Box photo (v0.18): held locally with a preview, uploaded to the catalog
@@ -132,6 +140,8 @@ export function AddItemPage() {
 
   function set<K extends keyof typeof EMPTY>(key: K, value: (typeof EMPTY)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+    // The notice describes what was just typed; a change invalidates it.
+    setDuplicates(null);
   }
 
   // Object URLs are revoked on swap and on unmount so previews never leak.
@@ -196,15 +206,16 @@ export function AddItemPage() {
     }
   }
 
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    setError(null);
+  /** The validated add payload, or null when the form is not saveable (the
+   * error is set for the user). Shared by the direct submit and the
+   * "add anyway" pass after the duplicate guard. */
+  function buildBody(): ItemCreate | null {
     const pieceCount = Number(form.piece_count);
     if (!form.brand.trim() || !form.title.trim() || !Number.isInteger(pieceCount) || pieceCount <= 0) {
       setError("Brand, title, and piece count are required.");
-      return;
+      return null;
     }
-    const body: ItemCreate = {
+    return {
       puzzle: {
         brand: form.brand.trim(),
         title: form.title.trim(),
@@ -226,6 +237,40 @@ export function AddItemPage() {
       // workspaces are still loading; the backend defaults to personal.
       ...(addTo ? { workspace_id: addTo } : {}),
     };
+  }
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    const body = buildBody();
+    if (!body) return;
+    // Ask before making a second copy (v0.22) — once per form unless the
+    // user acknowledges it. A failed check never blocks the add.
+    if (!dupAck) {
+      const brand = form.brand.trim();
+      const title = form.title.trim();
+      const barcode = form.barcode.trim();
+      setSaving(true);
+      try {
+        const found = await findDuplicates({
+          brand,
+          title,
+          ...(barcode ? { barcode } : {}),
+        });
+        if (found.length > 0) {
+          setDuplicates(found);
+          setSaving(false);
+          return;
+        }
+      } catch {
+        // The guard is a courtesy stop, not a gate.
+      }
+      setSaving(false);
+    }
+    await saveItem(body);
+  }
+
+  async function saveItem(body: ItemCreate) {
     setSaving(true);
     try {
       const item = await addItem(body);
@@ -346,6 +391,45 @@ export function AddItemPage() {
             placeholder="Blossom Bounty"
           />
         </label>
+        {/* Duplicate guard (v0.22): surfaced only when the preflight found
+            the same puzzle on the shelves. Open beats retype; "Add anyway"
+            covers the deliberate second copy. */}
+        {duplicates ? (
+          <div className="banner banner-info duplicate-notice" role="status" data-testid="duplicate-notice">
+            <p className="duplicate-line">
+              Already on your shelves — the same brand and title
+              {form.barcode.trim() ? " (or barcode)" : ""} is in the collection:
+            </p>
+            <ul className="moderation-list">
+              {duplicates.map((dup) => (
+                <li key={dup.id} className="moderation-row">
+                  <div>
+                    <Link to={`/items/${dup.id}`}>{dup.title}</Link>{" "}
+                    <span className="muted">
+                      {dup.brand} · {dup.piece_count.toLocaleString()} pieces
+                    </span>{" "}
+                    <StatusBadge status={dup.status} />
+                  </div>
+                  <Link to={`/items/${dup.id}`} className="btn btn-secondary btn-small">
+                    Open
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              disabled={saving}
+              onClick={() => {
+                setDupAck(true);
+                const body = buildBody();
+                if (body) void saveItem(body);
+              }}
+            >
+              Add anyway — two copies is sometimes exactly right
+            </button>
+          </div>
+        ) : null}
         <div className="form-row">
           <label>
             Pieces *

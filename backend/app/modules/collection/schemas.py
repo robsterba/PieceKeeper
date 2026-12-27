@@ -109,6 +109,21 @@ class TagOut(BaseModel):
     name: str
 
 
+class DuplicateOut(BaseModel):
+    """One collection item the add-form guard matched (v0.22): enough to say
+    "you already have this" and link to it, no more."""
+
+    id: uuid.UUID
+    status: str
+    brand: str
+    title: str
+    piece_count: int
+
+
+class DuplicateListOut(BaseModel):
+    items: list[DuplicateOut]
+
+
 class ImportRowErrorOut(BaseModel):
     """One rejected CSV row (row numbers are 1-based data rows)."""
 
