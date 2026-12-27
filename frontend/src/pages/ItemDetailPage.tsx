@@ -13,6 +13,7 @@ import {
   formatDuration,
   getItem,
   listCompletions,
+  listPackSiblings,
   setRating,
   updateItem,
   type CollectionItemOut,
@@ -52,6 +53,9 @@ export function ItemDetailPage() {
   // The acquired-from-wishlist flow (v0.22): after the status lands, the
   // reshelve prompt asks where the new puzzle goes.
   const [reshelveItem, setReshelveItem] = useState<CollectionItemOut | null>(null);
+  // Pack siblings (v0.23): the user's other puzzles from the same box,
+  // fetched only for pack members.
+  const [siblings, setSiblings] = useState<CollectionItemOut[]>([]);
 
   const reload = useCallback(async () => {
     if (!id) return;
@@ -65,6 +69,13 @@ export function ItemDetailPage() {
       setCompletions(solved);
       setBorrower(fetched.borrower ?? "");
       setStorage(fetched.storage_location ?? "");
+      if (fetched.puzzle.pack_index != null) {
+        listPackSiblings(fetched.id)
+          .then(setSiblings)
+          .catch(() => setSiblings([]));
+      } else {
+        setSiblings([]);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Could not load the puzzle");
     }
@@ -239,6 +250,14 @@ export function ItemDetailPage() {
           <Link to="/" className="back-link">Collection</Link>
           <h1>{item.puzzle.title}</h1>
           <StatusBadge status={item.status} />
+          {item.puzzle.pack_index != null ? (
+            <span className="chip" data-testid="pack-chip">
+              Part {item.puzzle.pack_index} of {item.puzzle.pack_size}
+            </span>
+          ) : null}
+          {item.puzzle.pack_label ? (
+            <span className="chip">{item.puzzle.pack_label}</span>
+          ) : null}
         </div>
         <div className="page-actions">
           {item.status === "wishlist" ? (
@@ -430,6 +449,29 @@ export function ItemDetailPage() {
           </div>
         )}
       </div>
+
+      {/* The rest of the box (v0.23): one link per sibling, labeled by its
+          member name or position. */}
+      {siblings.length > 0 ? (
+        <div className="card pack-siblings" data-testid="pack-siblings">
+          <h2>Also in this box</h2>
+          <ul>
+            {siblings.map((sibling) => (
+              <li key={sibling.id} className="moderation-row">
+                <div>
+                  <Link to={`/items/${sibling.id}`}>
+                    {sibling.puzzle.pack_label ?? `Puzzle ${sibling.puzzle.pack_index}`}
+                  </Link>{" "}
+                  <span className="muted">
+                    {sibling.puzzle.piece_count.toLocaleString()} pieces
+                  </span>
+                </div>
+                <StatusBadge status={sibling.status} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="card form-stack">
         <h2>Completions ({completions.length})</h2>

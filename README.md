@@ -39,6 +39,14 @@ community puzzle catalog.
   the same brand and title (case-insensitive) or barcode, any status —
   "Open" jumps to the copy you already have, "Add anyway" covers the
   deliberate second copy (competitions want twins)
+- Multi-puzzle packages: a single box holding several puzzles — toggle
+  "this box contains multiple puzzles", give each member its piece count
+  and an optional name, and the box lands as one card per puzzle; members
+  share the barcode and box image but live their own lifecycles (status,
+  solves, shelf), the item page links the rest of the box, and the
+  duplicate guard recognizes a pack barcode and offers the pack flow
+  (a second box is still "Add anyway"; CSV export/import round-trips the
+  pack columns)
 - Add by URL: paste a store product link and the add form prefills as an
   unverified hint (JSON-LD → OpenGraph → heuristics, SSRF-guarded fetch);
   a store-published EAN composes with the barcode pipeline like a scan,

@@ -20,6 +20,7 @@ from app.core.db import get_session
 from app.modules.auth.deps import current_user
 from app.modules.auth.models import User
 from app.modules.catalog.schemas import PuzzleOut
+from app.modules.catalog.service import CatalogConflict, PackBarcodeConflict
 from app.modules.collection import service
 from app.modules.collection.models import CollectionItem
 from app.modules.collection.schemas import (
@@ -31,6 +32,8 @@ from app.modules.collection.schemas import (
     ImportRowErrorOut,
     ItemCreate,
     ItemUpdate,
+    PackAddIn,
+    PackAddOut,
     RatingOut,
     RatingUpdate,
     SuggestionsOut,
@@ -48,6 +51,9 @@ EXPORT_FIELDS = [
     "brand",
     "title",
     "piece_count",
+    "pack_index",
+    "pack_size",
+    "pack_label",
     "artist",
     "dimensions",
     "barcode",
@@ -99,7 +105,49 @@ async def add_item(
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, detail="Puzzle or workspace not found"
         ) from None
+    except PackBarcodeConflict as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+    except CatalogConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from None
     return await _item_out(session, user_id, item, puzzle)
+
+
+@router.post(
+    "/items/pack",
+    response_model=PackAddOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a whole multi-puzzle package: one catalog row and one item per member",
+)
+async def add_pack(
+    body: PackAddIn,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> PackAddOut:
+    """v0.23: a single box holding several puzzles — shared box facts, one
+    item per member so each lives its own lifecycle (status, solves, loans).
+    One transaction: no half boxes."""
+    user_id = user.id
+    try:
+        pairs = await service.add_pack(
+            session,
+            user_id,
+            workspace_id=body.workspace_id,
+            box=body.pack,
+            members=body.members,
+            status=body.status,
+            storage_location=body.storage_location,
+            missing_pieces=body.missing_pieces,
+            borrower=body.borrower,
+            lent_out_at=body.lent_out_at,
+            notes=body.notes,
+            tags=body.tags,
+        )
+    except service.ItemNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Workspace not found") from None
+    except CatalogConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from None
+    out = [await _item_out(session, user_id, item, puzzle) for item, puzzle in pairs]
+    return PackAddOut(items=out)
 
 
 @router.get(
@@ -211,6 +259,41 @@ async def delete_item(
     return None
 
 
+@router.get(
+    "/items/{item_id}/siblings",
+    response_model=CollectionListOut,
+    summary="The user's other puzzles from the same multi-puzzle box",
+)
+async def pack_siblings(
+    item_id: uuid.UUID,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> CollectionListOut:
+    """v0.23: sibling links for a pack member. Empty for singles."""
+    pairs = await service.pack_siblings(session, item_id, user.id)
+    if pairs is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
+    item_ids = [item.id for item, _ in pairs]
+    tags = await service.tag_names_map(session, item_ids)
+    counts = await completions_service.count_by_item(session, item_ids)
+    household = await completions_service.household_summaries(session, item_ids)
+    ratings = await service.ratings_map(session, user.id, item_ids)
+    return CollectionListOut(
+        items=[
+            _assemble(
+                item,
+                puzzle,
+                tags.get(item.id, []),
+                counts.get(item.id, 0),
+                household.get(item.id, []),
+                ratings.get(item.id),
+            )
+            for item, puzzle in pairs
+        ],
+        total=len(pairs),
+    )
+
+
 @router.put(
     "/items/{item_id}/rating",
     response_model=RatingOut,
@@ -269,6 +352,9 @@ async def find_duplicates(
                 brand=puzzle.brand,
                 title=puzzle.title,
                 piece_count=puzzle.piece_count,
+                pack_index=puzzle.pack_index,
+                pack_size=puzzle.pack_size,
+                pack_label=puzzle.pack_label,
             )
             for item, puzzle in pairs
         ]

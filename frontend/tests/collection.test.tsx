@@ -26,6 +26,8 @@ vi.mock("../src/api/collection", async (importOriginal) => {
     ...actual,
     listItems: vi.fn(),
     addItem: vi.fn(),
+    addPack: vi.fn(),
+    listPackSiblings: vi.fn(),
     fetchStatsSummary: vi.fn(),
     downloadExport: vi.fn(),
     getItem: vi.fn(),
@@ -42,6 +44,7 @@ vi.mock("../src/api/catalog", async (importOriginal) => {
   return {
     ...actual,
     uploadPuzzleImage: vi.fn(),
+    getPackByBarcode: vi.fn(),
   };
 });
 
@@ -55,16 +58,18 @@ vi.mock("../src/api/photos", async (importOriginal) => {
 
 import {
   addItem,
+  addPack,
   fetchStatsSummary,
   fetchSuggestions,
   findDuplicates,
   getItem,
   listCompletions,
   listItems,
+  listPackSiblings,
   logCompletion,
   updateItem,
 } from "../src/api/collection";
-import { uploadPuzzleImage } from "../src/api/catalog";
+import { getPackByBarcode, uploadPuzzleImage } from "../src/api/catalog";
 import { listPhotos } from "../src/api/photos";
 
 function makeItem(
@@ -123,8 +128,10 @@ beforeEach(() => {
   // vocabulary unless a test says otherwise.
   vi.mocked(fetchSuggestions).mockResolvedValue({ tags: [], locations: [], borrowers: [] });
   vi.mocked(uploadPuzzleImage).mockReset();
+  vi.mocked(getPackByBarcode).mockReset().mockResolvedValue([]);
   vi.mocked(listPhotos).mockReset().mockResolvedValue([]);
   vi.mocked(listCompletions).mockReset().mockResolvedValue([]);
+  vi.mocked(listPackSiblings).mockReset().mockResolvedValue([]);
   // The duplicate guard defaults to "no matches"; specific tests say otherwise.
   vi.mocked(findDuplicates).mockReset().mockResolvedValue([]);
 });
@@ -416,6 +423,111 @@ describe("AddItemPage", () => {
 
     await user.type(screen.getByLabelText(/^title \*/i), "!");
     expect(screen.queryByTestId("duplicate-notice")).toBeNull();
+  });
+
+  // ---- Multi-puzzle packages (v0.23) ----------------------------------------
+
+  it("adds a multi-puzzle box with one member per row", async () => {
+    vi.mocked(addPack).mockResolvedValue([
+      makeItem({ id: "item-a" }, { title: "Farm Friends" }),
+      makeItem({ id: "item-b" }, { title: "Farm Friends" }),
+    ]);
+    vi.mocked(listItems).mockResolvedValue({ items: [], total: 0 });
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/items/new"]}>
+            <Routes>
+              <Route path="/items/new" element={<AddItemPage />} />
+              <Route path="/" element={<CollectionPage />} />
+              <Route path="/items/:id" element={<ItemDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>,
+    );
+
+    await user.type(screen.getByLabelText(/^brand \*/i), "Ravensburger");
+    await user.type(screen.getByLabelText(/^title \*/i), "Farm Friends");
+    await user.type(screen.getByLabelText(/^barcode/i), "4001234567");
+    await user.click(screen.getByRole("checkbox", { name: /contains multiple puzzles/i }));
+    expect(screen.getByTestId("pack-editor")).toBeVisible();
+
+    await user.type(screen.getByLabelText("Pieces for puzzle 1"), "500");
+    await user.type(screen.getByLabelText("Pieces for puzzle 2"), "1000");
+    await user.click(screen.getByRole("button", { name: /add to collection/i }));
+
+    await waitFor(() =>
+      expect(addPack).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pack: expect.objectContaining({
+            brand: "Ravensburger",
+            title: "Farm Friends",
+            barcode: "4001234567",
+          }),
+          members: [{ piece_count: 500 }, { piece_count: 1000 }],
+        }),
+      ),
+    );
+    expect(addItem).not.toHaveBeenCalled();
+    // Lands on the collection with the head count.
+    expect(
+      await screen.findByText("Added 2 puzzles to your collection."),
+    ).toBeVisible();
+  });
+
+  it("offers the pack flow when the guard recognizes a pack barcode", async () => {
+    vi.mocked(findDuplicates).mockResolvedValue([
+      {
+        id: "item-9",
+        status: "completed",
+        brand: "Ravensburger",
+        title: "Farm Friends",
+        piece_count: 500,
+        pack_index: 1,
+        pack_size: 3,
+        pack_label: "Cow",
+      },
+      {
+        id: "item-10",
+        status: "unopened",
+        brand: "Ravensburger",
+        title: "Farm Friends",
+        piece_count: 500,
+        pack_index: 2,
+        pack_size: 3,
+        pack_label: "Pig",
+      },
+    ]);
+    vi.mocked(getPackByBarcode).mockResolvedValue([
+      { ...makeItem().puzzle, piece_count: 500, pack_index: 1, pack_size: 3, pack_label: "Cow" },
+      { ...makeItem().puzzle, piece_count: 500, pack_index: 2, pack_size: 3, pack_label: "Pig" },
+      { ...makeItem().puzzle, piece_count: 1000, pack_index: 3, pack_size: 3, pack_label: "Barn" },
+    ]);
+    const user = userEvent.setup();
+    renderPage(<AddItemPage />);
+
+    await user.type(screen.getByLabelText(/^brand \*/i), "Ravensburger");
+    await user.type(screen.getByLabelText(/^title \*/i), "Farm Friends");
+    await user.type(screen.getByLabelText(/^pieces \*/i), "500");
+    await user.type(screen.getByLabelText(/^barcode/i), "4001234567");
+    await user.click(screen.getByRole("button", { name: /add to collection/i }));
+
+    // The guard names the box and its owned members.
+    const notice = await screen.findByTestId("duplicate-notice");
+    expect(notice).toHaveTextContent("This barcode is a 3-puzzle pack — you own 2 of 3.");
+    expect(screen.queryByRole("button", { name: /add anyway/i })).toBeNull();
+
+    // One tap switches to the pack editor, prefilled from the catalog.
+    await user.click(screen.getByRole("button", { name: /add as a pack/i }));
+    await waitFor(() => expect(getPackByBarcode).toHaveBeenCalledWith("4001234567"));
+    expect(screen.getByTestId("pack-editor")).toBeVisible();
+    expect(screen.getByLabelText("Pieces for puzzle 1")).toHaveValue(500);
+    expect(screen.getByLabelText("Pieces for puzzle 3")).toHaveValue(1000);
+    expect(screen.getByLabelText("Name for puzzle 1")).toHaveValue("Cow");
+    expect(addItem).not.toHaveBeenCalled();
+    expect(addPack).not.toHaveBeenCalled();
   });
 });
 
@@ -887,5 +999,60 @@ describe("ItemDetailPage wishlist → owned", () => {
     // The page reloads: the wishlist button is gone for good.
     await waitFor(() => expect(getItem).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId("acquired")).toBeNull());
+  });
+});
+
+// ---- Pack membership on the item page (v0.23) --------------------------------
+
+describe("ItemDetailPage pack membership", () => {
+  function renderAtItem() {
+    return render(
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/items/item-1"]}>
+            <Routes>
+              <Route path="/items/:id" element={<ItemDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>,
+    );
+  }
+
+  it("shows the pack chip and links the rest of the box", async () => {
+    vi.mocked(getItem).mockResolvedValue(
+      makeItem(
+        { id: "item-1", status: "completed" },
+        { title: "Farm Friends", pack_index: 2, pack_size: 3, pack_label: "Pig" },
+      ),
+    );
+    vi.mocked(listPackSiblings).mockResolvedValue([
+      makeItem(
+        { id: "item-2", status: "unopened" },
+        { title: "Farm Friends", pack_index: 3, pack_size: 3, pack_label: "Barn" },
+      ),
+    ]);
+    renderAtItem();
+
+    expect(await screen.findByRole("heading", { name: "Farm Friends" })).toBeVisible();
+    expect(screen.getByTestId("pack-chip")).toHaveTextContent("Part 2 of 3");
+    expect(screen.getByText("Pig")).toBeVisible();
+
+    const siblings = await screen.findByTestId("pack-siblings");
+    expect(siblings).toBeVisible();
+    expect(screen.getByRole("link", { name: "Barn" })).toHaveAttribute(
+      "href",
+      "/items/item-2",
+    );
+  });
+
+  it("shows nothing pack-related for a single puzzle", async () => {
+    vi.mocked(getItem).mockResolvedValue(makeItem());
+    renderAtItem();
+
+    expect(await screen.findByRole("heading", { name: "Blossom Bounty" })).toBeVisible();
+    expect(screen.queryByTestId("pack-chip")).toBeNull();
+    expect(screen.queryByTestId("pack-siblings")).toBeNull();
+    expect(listPackSiblings).not.toHaveBeenCalled();
   });
 });

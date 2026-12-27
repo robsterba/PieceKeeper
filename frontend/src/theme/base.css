@@ -927,6 +927,13 @@ main {
 .duplicate-notice .moderation-list { margin: 0; }
 .duplicate-line { margin: 0; }
 
+/* Multi-puzzle packages (v0.23): the member editor in the add form */
+.pack-block { display: flex; flex-direction: column; gap: 8px; }
+.pack-editor { display: flex; flex-direction: column; gap: 8px; }
+.pack-editor .form-row { align-items: flex-end; }
+.pack-siblings { display: flex; flex-direction: column; gap: 8px; }
+.pack-siblings ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+
 /* Moderation (superuser catalog triage) */
 .moderation-list {
   list-style: none;

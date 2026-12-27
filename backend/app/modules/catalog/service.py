@@ -26,6 +26,22 @@ CATALOG_CONFIDENCE = 1.0
 COMMUNITY_CONFIDENCE = 0.6
 
 
+class PackBarcodeConflict(Exception):
+    """The barcode belongs to a multi-puzzle pack (v0.23): a plain
+    single-puzzle add must not silently attach to one member."""
+
+    def __init__(self, pack_size: int):
+        super().__init__(
+            f"PACK_BARCODE: this barcode belongs to a {pack_size}-puzzle pack; "
+            "add it as a pack or give the row pack columns"
+        )
+        self.pack_size = pack_size
+
+
+class CatalogConflict(Exception):
+    """The barcode is already catalogued with contents that do not match."""
+
+
 def normalize_barcode(barcode: str) -> str:
     return barcode.strip()
 
@@ -78,6 +94,9 @@ async def find_or_create_puzzle(
     dimensions: str | None = None,
     image_url: str | None = None,
     contributing_workspace_id: uuid.UUID | None = None,
+    pack_index: int | None = None,
+    pack_size: int | None = None,
+    pack_label: str | None = None,
 ) -> tuple[Puzzle, bool]:
     """Find an existing catalog entry or create one. Returns (puzzle, created).
 
@@ -85,18 +104,54 @@ async def find_or_create_puzzle(
     - a barcode always matches exactly (normalized); the first entry wins and
       new details are NOT overwritten (community verification is Phase 4)
     - without a barcode, (brand, title, piece_count) identifies the puzzle
+    - pack members (v0.23) share a barcode but not a row: the member at
+      pack_index is reused, and a barcode that is a pack can never collapse
+      a plain single onto it (PackBarcodeConflict) — nor can a pack member
+      take over a single's barcode (CatalogConflict)
     """
     brand = _normalize_text(brand)
     title = _normalize_text(title)
     artist = _normalize_text(artist) if artist else None
     barcode = normalize_barcode(barcode) if barcode else None
+    pack_label = _normalize_text(pack_label) if pack_label else None
 
     stmt = select(Puzzle)
     if barcode:
-        stmt = stmt.where(Puzzle.barcode == barcode)
+        rows = (
+            (
+                await session.execute(
+                    stmt.where(Puzzle.barcode == barcode).order_by(Puzzle.pack_index)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        singles = [row for row in rows if row.pack_index is None]
+        members = [row for row in rows if row.pack_index is not None]
+        if pack_index is None:
+            if singles:
+                return singles[0], False
+            if members:
+                raise PackBarcodeConflict(members[0].pack_size or len(members))
+        else:
+            if singles:
+                raise CatalogConflict(
+                    "BARCODE_TAKEN_SINGLE: this barcode is already catalogued as a single puzzle"
+                )
+            for member in members:
+                if member.pack_index == pack_index:
+                    return member, False
+            if members and (members[0].pack_size or len(members)) != pack_size:
+                raise CatalogConflict(
+                    f"PACK_CONTENTS_MISMATCH: this barcode is catalogued as a "
+                    f"{members[0].pack_size or len(members)}-puzzle pack; got pack_size={pack_size}"
+                )
     else:
         existing = await find_puzzle(session, brand=brand, title=title, piece_count=piece_count)
-        if existing is not None:
+        # Identity dedupe spans singles only: a pack member that happens to
+        # share (brand, title, piece_count) with a lone puzzle stays its own
+        # row, and vice versa.
+        if existing is not None and existing.pack_index is None:
             return existing, False
 
     puzzle = Puzzle(
@@ -104,6 +159,9 @@ async def find_or_create_puzzle(
         brand=brand,
         title=title,
         piece_count=piece_count,
+        pack_index=pack_index,
+        pack_size=pack_size,
+        pack_label=pack_label,
         artist=artist,
         dimensions=dimensions.strip() if dimensions else None,
         image_url=normalize_image_url(image_url),
@@ -115,10 +173,15 @@ async def find_or_create_puzzle(
     try:
         await session.flush()
     except IntegrityError:
-        # Lost a concurrent insert race on the unique barcode index (first
+        # Lost a concurrent insert race on the barcode uniqueness (first
         # entry wins): roll back and return the existing row.
         await session.rollback()
-        existing = (await session.execute(stmt.limit(1))).scalar_one_or_none()
+        refetch = select(Puzzle).where(Puzzle.barcode == barcode)
+        if pack_index is not None:
+            refetch = refetch.where(Puzzle.pack_index == pack_index)
+        else:
+            refetch = refetch.where(Puzzle.pack_index.is_(None))
+        existing = (await session.execute(refetch.limit(1))).scalar_one_or_none()
         if existing is not None:
             return existing, False
         raise

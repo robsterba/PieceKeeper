@@ -26,7 +26,7 @@ from app.modules.collection.models import (
     Tag,
     TagLink,
 )
-from app.modules.collection.schemas import ItemUpdate
+from app.modules.collection.schemas import ItemUpdate, PackBoxIn, PackMemberIn
 from app.modules.workspace import service as workspace_service
 
 
@@ -149,6 +149,9 @@ async def add_item(
             dimensions=puzzle_fields.dimensions,
             image_url=puzzle_fields.image_url,
             contributing_workspace_id=workspace_id,
+            pack_index=puzzle_fields.pack_index,
+            pack_size=puzzle_fields.pack_size,
+            pack_label=puzzle_fields.pack_label,
         )
 
     item = CollectionItem(
@@ -178,6 +181,132 @@ async def get_item_pair(session: AsyncSession, item_id: uuid.UUID) -> tuple[Coll
     )
     row = (await session.execute(stmt.limit(1))).one()
     return row[0], row[1]
+
+
+async def add_pack(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    workspace_id: uuid.UUID | None,
+    box: PackBoxIn,
+    members: list[PackMemberIn],
+    status: str,
+    storage_location: str | None,
+    missing_pieces: int,
+    borrower: str | None,
+    lent_out_at: date | None,
+    notes: str | None,
+    tags: list[str],
+) -> list[tuple[CollectionItem, Puzzle]]:
+    """Add a whole multi-puzzle package (v0.23): one catalog row per member
+    sharing the box facts, one collection item per member — in one
+    transaction, so a failed add never leaves half a box on the shelf.
+
+    Catalog dedupe: a barcode that already names a pack reuses its member
+    rows when the contents line up (a deliberate second box); a barcode on
+    a single puzzle, or pack contents that disagree with the catalog,
+    refuses with CatalogConflict rather than forking the truth.
+    """
+    if workspace_id is None:
+        workspace = await workspace_service.ensure_personal_workspace(session, user_id, "puzzler")
+        workspace_id = workspace.id
+    else:
+        await _require_membership(session, user_id, workspace_id)
+
+    pack_size = len(members)
+    barcode = catalog_service.normalize_barcode(box.barcode) if box.barcode else None
+
+    puzzles: list[Puzzle] = []
+    if barcode:
+        rows = (
+            (
+                await session.execute(
+                    select(Puzzle).where(Puzzle.barcode == barcode).order_by(Puzzle.pack_index)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if any(row.pack_index is None for row in rows):
+            raise catalog_service.CatalogConflict(
+                "BARCODE_TAKEN_SINGLE: this barcode is already catalogued as a single puzzle"
+            )
+        if rows:
+            if len(rows) != pack_size or any(
+                row.piece_count != member.piece_count
+                for row, member in zip(rows, members, strict=True)
+            ):
+                raise catalog_service.CatalogConflict(
+                    f"PACK_CONTENTS_MISMATCH: this barcode is catalogued as a "
+                    f"{len(rows)}-puzzle pack with different contents"
+                )
+            puzzles = list(rows)
+    if not puzzles:
+        for index, member in enumerate(members, start=1):
+            puzzle, _created = await catalog_service.find_or_create_puzzle(
+                session,
+                brand=box.brand,
+                title=box.title,
+                piece_count=member.piece_count,
+                barcode=barcode,
+                artist=box.artist,
+                dimensions=box.dimensions,
+                image_url=box.image_url,
+                contributing_workspace_id=workspace_id,
+                pack_index=index,
+                pack_size=pack_size,
+                pack_label=member.label,
+            )
+            puzzles.append(puzzle)
+
+    items: list[CollectionItem] = []
+    for puzzle in puzzles:
+        item = CollectionItem(
+            workspace_id=workspace_id,
+            puzzle_id=puzzle.id,
+            status=status,
+            storage_location=storage_location,
+            missing_pieces=missing_pieces,
+            notes=notes,
+        )
+        if status == STATUS_LENT_OUT:
+            item.borrower = borrower
+            item.lent_out_at = lent_out_at or date.today()
+        session.add(item)
+        await session.flush()
+        await _set_tags(session, item, tags)
+        items.append(item)
+    await session.commit()
+
+    return [await get_item_pair(session, item.id) for item in items]
+
+
+async def pack_siblings(
+    session: AsyncSession, item_id: uuid.UUID, user_id: uuid.UUID
+) -> list[tuple[CollectionItem, Puzzle]] | None:
+    """The user's items on the other member rows of the same package
+    (v0.23). None when the item is missing or outside their workspaces;
+    empty for singles (nothing to relate)."""
+    pair = await get_item_for_user(session, item_id, user_id)
+    if pair is None:
+        return None
+    _item, puzzle = pair
+    if puzzle.barcode is None or puzzle.pack_index is None:
+        return []
+    workspace_ids = await workspace_service.list_workspace_ids(session, user_id)
+    if not workspace_ids:
+        return []
+    stmt = (
+        _items_join(workspace_ids)
+        .where(
+            Puzzle.barcode == puzzle.barcode,
+            Puzzle.pack_index.is_not(None),
+            Puzzle.id != puzzle.id,
+        )
+        .order_by(Puzzle.pack_index.asc())
+    )
+    rows = (await session.execute(stmt)).all()
+    return [(row[0], row[1]) for row in rows]
 
 
 async def get_item_for_user(
@@ -540,6 +669,9 @@ async def export_rows(session: AsyncSession, user_id: uuid.UUID) -> list[dict]:
             "brand": puzzle.brand,
             "title": puzzle.title,
             "piece_count": puzzle.piece_count,
+            "pack_index": puzzle.pack_index,
+            "pack_size": puzzle.pack_size,
+            "pack_label": puzzle.pack_label,
             "artist": puzzle.artist,
             "dimensions": puzzle.dimensions,
             "barcode": puzzle.barcode,
@@ -593,6 +725,20 @@ def _cell(row: dict[str, str], headers: dict[str, str], name: str) -> str | None
     raw = row.get(headers.get(name, name), "")
     value = str(raw or "").strip()
     return value or None
+
+
+def _optional_int(row: dict[str, str], headers: dict[str, str], name: str) -> int | None:
+    """An optional positive CSV column: blank means absent, garbage raises."""
+    raw = _cell(row, headers, name)
+    if raw is None:
+        return None
+    try:
+        value = int(raw)
+        if value <= 0:
+            raise ValueError
+    except ValueError:
+        raise ValueError(f"{name} must be a positive number (got {raw!r})") from None
+    return value
 
 
 def _parse_import_row(
@@ -652,6 +798,16 @@ def _parse_import_row(
     tags_raw = _cell(row, headers, "tags")
     tags = [tag.strip() for tag in (tags_raw or "").split(";") if tag.strip()]
 
+    # Pack columns (v0.23): a member row carries its position and the box
+    # size; both or neither. Piece count is the member's own.
+    try:
+        pack_index = _optional_int(row, headers, "pack_index")
+        pack_size = _optional_int(row, headers, "pack_size")
+    except ValueError as exc:
+        return None, str(exc)
+    if (pack_index is None) != (pack_size is None):
+        return None, "pack_index and pack_size are both required for a pack member"
+
     return {
         "puzzle_fields": PuzzleCreate(
             brand=brand,
@@ -661,6 +817,9 @@ def _parse_import_row(
             artist=_cell(row, headers, "artist"),
             dimensions=_cell(row, headers, "dimensions"),
             image_url=_cell(row, headers, "image_url"),
+            pack_index=pack_index,
+            pack_size=pack_size,
+            pack_label=_cell(row, headers, "pack_label"),
         ),
         "status": status,
         "storage_location": _cell(row, headers, "storage_location"),

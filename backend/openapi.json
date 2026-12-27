@@ -487,7 +487,7 @@
         "type": "object"
       },
       "DuplicateOut": {
-        "description": "One collection item the add-form guard matched (v0.22): enough to say\n\"you already have this\" and link to it, no more.",
+        "description": "One collection item the add-form guard matched (v0.22): enough to say\n\"you already have this\" and link to it, no more. Pack fields (v0.23) let\nthe form tell a pack match from a plain duplicate.",
         "properties": {
           "brand": {
             "title": "Brand",
@@ -497,6 +497,39 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "pack_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Index"
+          },
+          "pack_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Label"
+          },
+          "pack_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Size"
           },
           "piece_count": {
             "title": "Piece Count",
@@ -1794,6 +1827,221 @@
         "title": "NarrativeOut",
         "type": "object"
       },
+      "PackAddIn": {
+        "description": "Add a whole multi-puzzle package (v0.23): one catalog row per member,\none collection item per member \u2014 every puzzle then lives its own\nlifecycle (status, solves, loans, shelf).",
+        "properties": {
+          "borrower": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Borrower"
+          },
+          "lent_out_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lent Out At"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/PackMemberIn"
+            },
+            "maxItems": 50,
+            "minItems": 2,
+            "title": "Members",
+            "type": "array"
+          },
+          "missing_pieces": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Missing Pieces",
+            "type": "integer"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "pack": {
+            "$ref": "#/components/schemas/PackBoxIn"
+          },
+          "status": {
+            "default": "unopened",
+            "title": "Status",
+            "type": "string"
+          },
+          "storage_location": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Location"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "required": [
+          "pack",
+          "members"
+        ],
+        "title": "PackAddIn",
+        "type": "object"
+      },
+      "PackAddOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PackAddOut",
+        "type": "object"
+      },
+      "PackBoxIn": {
+        "description": "Box-level facts shared by every puzzle in a multi-puzzle package\n(v0.23). No piece count: the members carry their own.",
+        "properties": {
+          "artist": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "barcode": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "brand": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Brand",
+            "type": "string"
+          },
+          "dimensions": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimensions"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand",
+          "title"
+        ],
+        "title": "PackBoxIn",
+        "type": "object"
+      },
+      "PackMemberIn": {
+        "description": "One puzzle inside the box: its own piece count and optional name.",
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "piece_count": {
+            "exclusiveMinimum": 0.0,
+            "title": "Piece Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "piece_count"
+        ],
+        "title": "PackMemberIn",
+        "type": "object"
+      },
       "PhotoOut": {
         "description": "Photo metadata plus signed media URLs (plan \u00a78: signed-URL serving).",
         "properties": {
@@ -2055,6 +2303,42 @@
             ],
             "title": "Image Url"
           },
+          "pack_index": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Index"
+          },
+          "pack_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Label"
+          },
+          "pack_size": {
+            "anyOf": [
+              {
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Size"
+          },
           "piece_count": {
             "exclusiveMinimum": 0.0,
             "title": "Piece Count",
@@ -2129,6 +2413,42 @@
               }
             ],
             "title": "Image Url"
+          },
+          "pack_index": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Index"
+          },
+          "pack_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Label"
+          },
+          "pack_size": {
+            "anyOf": [
+              {
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Size"
           },
           "piece_count": {
             "title": "Piece Count",
@@ -5124,6 +5444,53 @@
         ]
       }
     },
+    "/api/v1/collection/items/pack": {
+      "post": {
+        "description": "v0.23: a single box holding several puzzles \u2014 shared box facts, one\nitem per member so each lives its own lifecycle (status, solves, loans).\nOne transaction: no half boxes.",
+        "operationId": "add_pack_api_v1_collection_items_pack_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackAddIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackAddOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Add a whole multi-puzzle package: one catalog row and one item per member",
+        "tags": [
+          "collection"
+        ]
+      }
+    },
     "/api/v1/collection/items/{item_id}": {
       "delete": {
         "operationId": "delete_item_api_v1_collection_items__item_id__delete",
@@ -5321,6 +5688,55 @@
           }
         ],
         "summary": "Set or clear the current member's enjoyment rating for a puzzle (1-5)",
+        "tags": [
+          "collection"
+        ]
+      }
+    },
+    "/api/v1/collection/items/{item_id}/siblings": {
+      "get": {
+        "description": "v0.23: sibling links for a pack member. Empty for singles.",
+        "operationId": "pack_siblings_api_v1_collection_items__item_id__siblings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The user's other puzzles from the same multi-puzzle box",
         "tags": [
           "collection"
         ]

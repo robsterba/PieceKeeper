@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class PuzzleCreate(BaseModel):
@@ -15,6 +15,21 @@ class PuzzleCreate(BaseModel):
     artist: str | None = Field(default=None, max_length=200)
     dimensions: str | None = Field(default=None, max_length=100)
     image_url: str | None = Field(default=None, max_length=1000)
+    # Pack member fields (v0.23): set only when this row is one puzzle of a
+    # multi-puzzle box. Both must be given together — a member always knows
+    # its position and the box size.
+    pack_index: int | None = Field(default=None, ge=1)
+    pack_size: int | None = Field(default=None, ge=2)
+    pack_label: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def pack_fields_come_together(self) -> "PuzzleCreate":
+        if (self.pack_index is None) != (self.pack_size is None):
+            raise ValueError("pack_index and pack_size are both required for a pack member")
+        if self.pack_index is not None and self.pack_size is not None:
+            if self.pack_index > self.pack_size:
+                raise ValueError("pack_index must be within the pack (1..pack_size)")
+        return self
 
 
 class PuzzleOut(BaseModel):
@@ -25,6 +40,11 @@ class PuzzleOut(BaseModel):
     brand: str
     title: str
     piece_count: int
+    # Pack member fields (v0.23): NULL on single-puzzle boxes. Defaults keep
+    # them optional in the OpenAPI contract (older clients send none).
+    pack_index: int | None = Field(default=None, ge=1)
+    pack_size: int | None = Field(default=None, ge=2)
+    pack_label: str | None = Field(default=None, max_length=200)
     artist: str | None
     dimensions: str | None
     image_url: str | None

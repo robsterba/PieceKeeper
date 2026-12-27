@@ -14,16 +14,31 @@ class Puzzle(Base):
 
     Contributor provenance (source + workspace_id) is kept per the build plan
     §14 so future community/licensing terms can apply per entry.
+
+    Multi-puzzle packages (v0.23): one retail box can hold several distinct
+    puzzles. A member row carries pack_index (1-based position) and
+    pack_size; NULL pack_index means a normal single-puzzle box. Box-level
+    facts (barcode, image, brand, title) stay denormalized on every member
+    so lists and detail pages need no joins. Uniqueness: one single row per
+    barcode, and one member per (barcode, pack_index).
     """
 
     __tablename__ = "puzzle"
     __table_args__ = (
-        # Dedupe at rest (see migration 0002): one row per barcode.
+        # Dedupe at rest (see migrations 0002 and 0013): one row per barcode
+        # for singles, one row per (barcode, position) for pack members.
         Index(
-            "uq_puzzle_barcode",
+            "uq_puzzle_barcode_single",
             "barcode",
             unique=True,
-            postgresql_where=sa.text("barcode IS NOT NULL"),
+            postgresql_where=sa.text("barcode IS NOT NULL AND pack_index IS NULL"),
+        ),
+        Index(
+            "uq_puzzle_pack_member",
+            "barcode",
+            "pack_index",
+            unique=True,
+            postgresql_where=sa.text("barcode IS NOT NULL AND pack_index IS NOT NULL"),
         ),
     )
 
@@ -32,6 +47,12 @@ class Puzzle(Base):
     brand: Mapped[str] = mapped_column(String(200), nullable=False)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     piece_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Pack members (v0.23): position within the box and how many puzzles the
+    # box holds; label is the member's own name ("Cow") when the box names
+    # them. Both NULL on singles.
+    pack_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pack_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pack_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
     artist: Mapped[str | None] = mapped_column(String(200), nullable=True)
     dimensions: Mapped[str | None] = mapped_column(String(100), nullable=True)
     image_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)

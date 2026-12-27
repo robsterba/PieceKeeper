@@ -25,7 +25,14 @@ export function ItemCard({ item }: { item: CollectionItemOut }) {
         </div>
         <div className="item-card-meta">
           <span>{puzzle.brand}</span>
-          <span>{puzzle.piece_count.toLocaleString()} pieces</span>
+          <span>
+            {puzzle.piece_count.toLocaleString()} pieces
+            {puzzle.pack_index != null
+              ? puzzle.pack_label
+                ? ` — ${puzzle.pack_label}`
+                : ` — part ${puzzle.pack_index} of ${puzzle.pack_size}`
+              : ""}
+          </span>
         </div>
         {item.borrower ? (
           <div className="item-card-meta">

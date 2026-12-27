@@ -111,17 +111,69 @@ class TagOut(BaseModel):
 
 class DuplicateOut(BaseModel):
     """One collection item the add-form guard matched (v0.22): enough to say
-    "you already have this" and link to it, no more."""
+    "you already have this" and link to it, no more. Pack fields (v0.23) let
+    the form tell a pack match from a plain duplicate."""
 
     id: uuid.UUID
     status: str
     brand: str
     title: str
     piece_count: int
+    pack_index: int | None = None
+    pack_size: int | None = None
+    pack_label: str | None = None
 
 
 class DuplicateListOut(BaseModel):
     items: list[DuplicateOut]
+
+
+class PackBoxIn(BaseModel):
+    """Box-level facts shared by every puzzle in a multi-puzzle package
+    (v0.23). No piece count: the members carry their own."""
+
+    barcode: str | None = Field(default=None, max_length=64)
+    brand: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=300)
+    artist: str | None = Field(default=None, max_length=200)
+    dimensions: str | None = Field(default=None, max_length=100)
+    image_url: str | None = Field(default=None, max_length=1000)
+
+
+class PackMemberIn(BaseModel):
+    """One puzzle inside the box: its own piece count and optional name."""
+
+    piece_count: int = Field(gt=0)
+    label: str | None = Field(default=None, max_length=200)
+
+
+class PackAddIn(BaseModel):
+    """Add a whole multi-puzzle package (v0.23): one catalog row per member,
+    one collection item per member — every puzzle then lives its own
+    lifecycle (status, solves, loans, shelf)."""
+
+    pack: PackBoxIn
+    members: list[PackMemberIn] = Field(min_length=2, max_length=50)
+    workspace_id: uuid.UUID | None = None  # default: the user's personal workspace
+    status: str = "unopened"
+    storage_location: str | None = Field(default=None, max_length=200)
+    missing_pieces: int = Field(default=0, ge=0)
+    borrower: str | None = Field(default=None, max_length=200)
+    lent_out_at: date | None = None
+    notes: str | None = None
+    tags: list[str] = []
+
+    @model_validator(mode="after")
+    def validate_add(self) -> "PackAddIn":
+        if self.status not in ITEM_STATUSES:
+            raise ValueError(f"status must be one of {', '.join(ITEM_STATUSES)}")
+        if self.status == "lent_out" and not self.borrower:
+            raise ValueError("borrower is required when status is lent_out")
+        return self
+
+
+class PackAddOut(BaseModel):
+    items: list[CollectionItemOut]
 
 
 class ImportRowErrorOut(BaseModel):

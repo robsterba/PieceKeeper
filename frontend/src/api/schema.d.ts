@@ -465,6 +465,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collection/items/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a whole multi-puzzle package: one catalog row and one item per member
+         * @description v0.23: a single box holding several puzzles — shared box facts, one
+         *     item per member so each lives its own lifecycle (status, solves, loans).
+         *     One transaction: no half boxes.
+         */
+        post: operations["add_pack_api_v1_collection_items_pack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collection/items/{item_id}": {
         parameters: {
             query?: never;
@@ -498,6 +520,26 @@ export interface paths {
          *     own rating — nothing about other members is read or written here.
          */
         put: operations["set_item_rating_api_v1_collection_items__item_id__rating_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collection/items/{item_id}/siblings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The user's other puzzles from the same multi-puzzle box
+         * @description v0.23: sibling links for a pack member. Empty for singles.
+         */
+        get: operations["pack_siblings_api_v1_collection_items__item_id__siblings_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1381,7 +1423,8 @@ export interface components {
         /**
          * DuplicateOut
          * @description One collection item the add-form guard matched (v0.22): enough to say
-         *     "you already have this" and link to it, no more.
+         *     "you already have this" and link to it, no more. Pack fields (v0.23) let
+         *     the form tell a pack match from a plain duplicate.
          */
         DuplicateOut: {
             /** Brand */
@@ -1391,6 +1434,12 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Pack Index */
+            pack_index?: number | null;
+            /** Pack Label */
+            pack_label?: string | null;
+            /** Pack Size */
+            pack_size?: number | null;
             /** Piece Count */
             piece_count: number;
             /** Status */
@@ -1918,6 +1967,76 @@ export interface components {
             text: string;
         };
         /**
+         * PackAddIn
+         * @description Add a whole multi-puzzle package (v0.23): one catalog row per member,
+         *     one collection item per member — every puzzle then lives its own
+         *     lifecycle (status, solves, loans, shelf).
+         */
+        PackAddIn: {
+            /** Borrower */
+            borrower?: string | null;
+            /** Lent Out At */
+            lent_out_at?: string | null;
+            /** Members */
+            members: components["schemas"]["PackMemberIn"][];
+            /**
+             * Missing Pieces
+             * @default 0
+             */
+            missing_pieces: number;
+            /** Notes */
+            notes?: string | null;
+            pack: components["schemas"]["PackBoxIn"];
+            /**
+             * Status
+             * @default unopened
+             */
+            status: string;
+            /** Storage Location */
+            storage_location?: string | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /** Workspace Id */
+            workspace_id?: string | null;
+        };
+        /** PackAddOut */
+        PackAddOut: {
+            /** Items */
+            items: components["schemas"]["CollectionItemOut"][];
+        };
+        /**
+         * PackBoxIn
+         * @description Box-level facts shared by every puzzle in a multi-puzzle package
+         *     (v0.23). No piece count: the members carry their own.
+         */
+        PackBoxIn: {
+            /** Artist */
+            artist?: string | null;
+            /** Barcode */
+            barcode?: string | null;
+            /** Brand */
+            brand: string;
+            /** Dimensions */
+            dimensions?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * PackMemberIn
+         * @description One puzzle inside the box: its own piece count and optional name.
+         */
+        PackMemberIn: {
+            /** Label */
+            label?: string | null;
+            /** Piece Count */
+            piece_count: number;
+        };
+        /**
          * PhotoOut
          * @description Photo metadata plus signed media URLs (plan §8: signed-URL serving).
          */
@@ -2022,6 +2141,12 @@ export interface components {
             dimensions?: string | null;
             /** Image Url */
             image_url?: string | null;
+            /** Pack Index */
+            pack_index?: number | null;
+            /** Pack Label */
+            pack_label?: string | null;
+            /** Pack Size */
+            pack_size?: number | null;
             /** Piece Count */
             piece_count: number;
             /** Title */
@@ -2044,6 +2169,12 @@ export interface components {
             id: string;
             /** Image Url */
             image_url: string | null;
+            /** Pack Index */
+            pack_index?: number | null;
+            /** Pack Label */
+            pack_label?: string | null;
+            /** Pack Size */
+            pack_size?: number | null;
             /** Piece Count */
             piece_count: number;
             /** Source */
@@ -3531,6 +3662,39 @@ export interface operations {
             };
         };
     };
+    add_pack_api_v1_collection_items_pack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackAddIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackAddOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_item_api_v1_collection_items__item_id__get: {
         parameters: {
             query?: never;
@@ -3648,6 +3812,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RatingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pack_siblings_api_v1_collection_items__item_id__siblings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionListOut"];
                 };
             };
             /** @description Validation Error */

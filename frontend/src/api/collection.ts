@@ -15,6 +15,8 @@ export type RatingOut = components["schemas"]["RatingOut"];
 export type SuggestionsOut = components["schemas"]["SuggestionsOut"];
 export type DuplicateOut = components["schemas"]["DuplicateOut"];
 export type DuplicateListOut = components["schemas"]["DuplicateListOut"];
+export type PackAddIn = components["schemas"]["PackAddIn"];
+export type PackAddOut = components["schemas"]["PackAddOut"];
 export type CompletionMode = components["schemas"]["CompletionCreate"]["mode"];
 
 export const ITEM_STATUSES = [
@@ -88,6 +90,26 @@ export async function findDuplicates(
 
 export async function addItem(body: ItemCreate): Promise<CollectionItemOut> {
   return apiJson<CollectionItemOut>("/api/v1/collection/items", jsonInit("POST", body));
+}
+
+/** Add a whole multi-puzzle box (v0.23): one catalog row and one item per
+ * member, in one transaction — every puzzle then lives its own lifecycle. */
+export async function addPack(body: PackAddIn): Promise<CollectionItemOut[]> {
+  const out = await apiJson<PackAddOut>(
+    "/api/v1/collection/items/pack",
+    jsonInit("POST", body),
+  );
+  return out.items;
+}
+
+/** The user's other items from the same multi-puzzle box (v0.23). */
+export async function listPackSiblings(
+  itemId: string,
+): Promise<CollectionItemOut[]> {
+  const out = await apiJson<CollectionListOut>(
+    `/api/v1/collection/items/${itemId}/siblings`,
+  );
+  return out.items;
 }
 
 export async function updateItem(id: string, body: ItemUpdate): Promise<CollectionItemOut> {

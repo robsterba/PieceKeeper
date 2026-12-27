@@ -9,6 +9,13 @@ decision, not a discovery pass.
 
 ## Multi-puzzle packages (one box, several puzzles)
 
+**Status: built in v0.23** as designed below — pack members as sibling
+catalog rows, the pack add endpoint, the add-form pack editor, the
+pack-aware duplicate guard, item-page chips and sibling links, and CSV
+round-trip. Deferred follow-ups: scanner-sidecar pack parsing, URL-ingest
+"4 x 500" heuristics, pack-level verification (members verify per row
+today), and pack labels in the table view.
+
 **Problem.** A single retail box often contains several distinct puzzles —
 a 4-pack of 500s, or a mixed set (one 1000 + two 500s). The members share
 box-level facts (UPC/barcode, image, brand, box title, finished sizes) but

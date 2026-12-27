@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import {
   ITEM_STATUSES,
@@ -147,6 +147,18 @@ export function CollectionPage() {
   useEffect(() => {
     reloadLoans();
   }, [reloadLoans]);
+
+  // Pack adds (v0.23) land here with the head count: N cards just appeared,
+  // which would otherwise read as a surprise.
+  const [addedParam] = useSearchParams();
+  useEffect(() => {
+    const added = Number(addedParam.get("added"));
+    if (Number.isInteger(added) && added > 0) {
+      setNotice(`Added ${added} puzzle${added > 1 ? "s" : ""} to your collection.`);
+    }
+    // A one-time greeting for a fresh landing, not a live param binding.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Offline adds (plan §12): flush on mount and whenever the browser
   // reports connectivity; the banner shows what is still waiting.

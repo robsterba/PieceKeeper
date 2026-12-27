@@ -31,6 +31,17 @@ export async function searchPuzzles(
   return apiJson<PuzzleSearchOut>(`/api/v1/catalog/puzzles?${params}`);
 }
 
+/** Pack members for a barcode (v0.23): the sibling catalog rows sharing a
+ * multi-puzzle box, in box order. Empty for singles — a box is a pack
+ * only when its rows carry pack positions. */
+export async function getPackByBarcode(barcode: string): Promise<PuzzleOut[]> {
+  const params = new URLSearchParams({ barcode: barcode.trim(), limit: "50" });
+  const out = await apiJson<PuzzleSearchOut>(`/api/v1/catalog/puzzles?${params}`);
+  return out.items
+    .filter((puzzle) => puzzle.pack_index != null)
+    .sort((a, b) => (a.pack_index ?? 0) - (b.pack_index ?? 0));
+}
+
 /** Which collections (workspaces) hold items for one catalog entry
  * (v0.11.0, superuser-only catalog management). */
 export async function listPuzzleCollections(
