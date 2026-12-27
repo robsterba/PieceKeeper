@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +19,16 @@ vi.mock("../src/api/recommendations", async (importOriginal) => {
 });
 
 import { listRecommendations } from "../src/api/recommendations";
+
+vi.mock("../src/api/collection", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/api/collection")>();
+  return {
+    ...actual,
+    updateItem: vi.fn(),
+  };
+});
+
+import { updateItem } from "../src/api/collection";
 
 function makeRecommendations(
   overrides: Partial<RecommendationsOut> = {},
@@ -127,6 +138,34 @@ describe("RecommendationsPage", () => {
       await screen.findByText("Your Pomegranate streak is strong — start Sierra Spring."),
     ).toBeVisible();
     expect(screen.getByText("llama3.2")).toBeVisible();
+  });
+
+  it("flips a wishlist card to owned with one tap and re-ranks", async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    vi.mocked(listRecommendations).mockImplementation(async () => {
+      calls += 1;
+      if (calls === 1) return makeRecommendations();
+      const bought = makeRecommendations();
+      bought.items = bought.items.map((rec) =>
+        rec.item_id === "item-wish" ? { ...rec, status: "unopened" } : rec,
+      );
+      return bought;
+    });
+    renderPage(<RecommendationsPage />);
+    expect(await screen.findByText("Sierra Spring")).toBeVisible();
+    expect(screen.getByRole("button", { name: "I bought this" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "I bought this" }));
+
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-wish", { status: "unopened" }),
+    );
+    // The list re-ranks with the puzzle now owned: the button is gone.
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "I bought this" })).toBeNull(),
+    );
+    expect(listRecommendations).toHaveBeenCalledTimes(2);
   });
 
   it("hides the narrative card when none is cached", async () => {

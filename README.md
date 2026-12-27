@@ -22,7 +22,14 @@ community puzzle catalog.
   case-insensitively, so "Flowers" reuses "flowers" instead of forking)
 - Search, filter, and sort; card grid, minimized covers grid, and table
   views
-- Loans: who borrowed what, and for how long
+- Loans: who borrowed what, and for how long; "Mark returned" is one tap
+  on the collection page — the status lands where reality puts it
+  (completed if it was ever finished, unopened otherwise) and the reshelve
+  prompt asks where it goes back
+- Wishlist to owned in one tap: "I bought this" on the item page (with the
+  reshelve prompt) or on a Discover card flips it to unopened in place
+- Trading a puzzle away clears its storage location — a shelf on a puzzle
+  you no longer have is stale data waiting to confuse someone
 - Box images and detail images; CSV import and export live in Settings
 - Box photo in the add screen: when a scan (or URL lookup) finds nothing,
   pick or paste an image while adding — it uploads with the new catalog

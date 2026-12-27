@@ -20,6 +20,7 @@ from app.modules.collection.models import (
     STATUS_COMPLETED,
     STATUS_IN_PROGRESS,
     STATUS_LENT_OUT,
+    STATUS_TRADED_AWAY,
     CollectionItem,
     ItemRating,
     Tag,
@@ -288,6 +289,13 @@ async def update_item(
     elif item.status == STATUS_LENT_OUT and patch.borrower:
         # Already lent out; update the borrower without a status change.
         item.borrower = patch.borrower
+
+    # Traded away means it left the shelf for good (v0.22): a storage
+    # location on a puzzle you no longer have is stale data waiting to
+    # confuse someone. Cleared whenever the item lands in (or is touched
+    # while in) traded_away, mirroring the lent-out borrower rules.
+    if item.status == STATUS_TRADED_AWAY:
+        item.storage_location = None
 
     if patch.tags is not None:
         await _set_tags(session, item, patch.tags)

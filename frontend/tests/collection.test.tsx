@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -723,5 +723,62 @@ describe("CollectionPage page size", () => {
     expect(screen.getByTestId("page-size")).toHaveValue("96");
     // The choice persists for the next visit.
     expect(window.localStorage.getItem("piecekeeper-collection-page-size")).toBe("96");
+  });
+});
+
+// ---- Wishlist → owned one-tap (v0.22) -----------------------------------------
+
+describe("ItemDetailPage wishlist → owned", () => {
+  function renderAtItem() {
+    return render(
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/items/item-1"]}>
+            <Routes>
+              <Route path="/items/:id" element={<ItemDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>,
+    );
+  }
+
+  it("one tap buys it, asks where it lives, and reloads without the button", async () => {
+    let acquired = false;
+    vi.mocked(getItem).mockImplementation(async () =>
+      acquired ? makeItem({ status: "unopened", storage_location: "Shelf A" }) : makeItem({ status: "wishlist" }),
+    );
+    vi.mocked(updateItem).mockImplementation(async (_id, patch) => {
+      if (patch.status === "unopened") acquired = true;
+      return makeItem({
+        status: patch.status ?? "unopened",
+        storage_location: patch.storage_location ?? null,
+      });
+    });
+    const user = userEvent.setup();
+    renderAtItem();
+
+    expect(await screen.findByRole("heading", { name: "Blossom Bounty" })).toBeVisible();
+    expect(screen.getByTestId("acquired")).toBeVisible();
+
+    await user.click(screen.getByTestId("acquired"));
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-1", { status: "unopened" }),
+    );
+
+    // The reshelve prompt catches where the new puzzle landed.
+    const prompt = await screen.findByTestId("reshelve-prompt");
+    expect(prompt).toBeVisible();
+    await user.type(screen.getByTestId("reshelve-input"), "Shelf A");
+    await user.click(
+      within(prompt).getByRole("button", { name: /save location/i }),
+    );
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-1", { storage_location: "Shelf A" }),
+    );
+
+    // The page reloads: the wishlist button is gone for good.
+    await waitFor(() => expect(getItem).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId("acquired")).toBeNull());
   });
 });

@@ -136,20 +136,17 @@ export function CollectionPage() {
   }, [load]);
 
   // Loans summary (v0.5.0): spans the whole collection regardless of the
-  // active filters/paging, so it gets its own small fetch.
-  useEffect(() => {
-    let cancelled = false;
+  // active filters/paging, so it gets its own small fetch. v0.22: reloaded
+  // whenever a loan is marked returned (alongside the grid) so the returned
+  // row leaves the card immediately.
+  const reloadLoans = useCallback(() => {
     listItems({ status: "lent_out", limit: 100 })
-      .then((page) => {
-        if (!cancelled) setLoans(page.items);
-      })
-      .catch(() => {
-        if (!cancelled) setLoans([]);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .then((page) => setLoans(page.items))
+      .catch(() => setLoans([]));
   }, []);
+  useEffect(() => {
+    reloadLoans();
+  }, [reloadLoans]);
 
   // Offline adds (plan §12): flush on mount and whenever the browser
   // reports connectivity; the banner shows what is still waiting.
@@ -210,7 +207,7 @@ export function CollectionPage() {
       ) : null}
 
       <ActiveTimerCard />
-      <LoansSummary items={loans} />
+      <LoansSummary items={loans} onChanged={() => { void load(); reloadLoans(); }} />
       {notice ? (
         <p className="banner banner-ok" role="status">
           {notice}

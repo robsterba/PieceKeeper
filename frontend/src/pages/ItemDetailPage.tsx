@@ -23,9 +23,11 @@ import { CompletionPhotos } from "../components/CompletionPhotos";
 import { CompletedBy } from "../components/CompletedBy";
 import { PuzzleEditForm } from "../components/PuzzleEditForm";
 import { PuzzleImage } from "../components/PuzzleImage";
+import { ReshelvePrompt } from "../components/ReshelvePrompt";
 import { StatusBadge } from "../components/StatusBadge";
 import { SuggestionLists, SUGGESTION_IDS } from "../components/SuggestionLists";
 import { useSuggestions } from "../hooks/useSuggestions";
+import { getReshelvePromptEnabled } from "../prefs";
 
 export function ItemDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -47,6 +49,9 @@ export function ItemDetailPage() {
   const [saving, setSaving] = useState(false);
   const [editingPuzzle, setEditingPuzzle] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  // The acquired-from-wishlist flow (v0.22): after the status lands, the
+  // reshelve prompt asks where the new puzzle goes.
+  const [reshelveItem, setReshelveItem] = useState<CollectionItemOut | null>(null);
 
   const reload = useCallback(async () => {
     if (!id) return;
@@ -92,6 +97,26 @@ export function ItemDetailPage() {
       });
       setItem(updated);
       setBorrower(updated.borrower ?? "");
+      // (v0.22) traded-away clears the shelf server-side; the input must
+      // follow the fresh item, not keep the stale location.
+      setStorage(updated.storage_location ?? "");
+    } catch (err) {
+      setStatusError(err instanceof ApiError ? err.detail : "Could not update the status");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Wishlist → owned (v0.22): one tap moves the puzzle onto the shelf
+   * (status unopened) and the reshelve prompt captures where it landed. */
+  async function onAcquired() {
+    if (!item) return;
+    setStatusError(null);
+    setSaving(true);
+    try {
+      const updated = await updateItem(item.id, { status: "unopened" });
+      setItem(updated);
+      if (getReshelvePromptEnabled()) setReshelveItem(updated);
     } catch (err) {
       setStatusError(err instanceof ApiError ? err.detail : "Could not update the status");
     } finally {
@@ -216,6 +241,17 @@ export function ItemDetailPage() {
           <StatusBadge status={item.status} />
         </div>
         <div className="page-actions">
+          {item.status === "wishlist" ? (
+            <button
+              type="button"
+              className="btn"
+              disabled={saving}
+              data-testid="acquired"
+              onClick={() => void onAcquired()}
+            >
+              I bought this
+            </button>
+          ) : null}
           {completable ? (
             <>
               <Link to="/timer" className="btn btn-secondary">
@@ -231,6 +267,16 @@ export function ItemDetailPage() {
           </button>
         </div>
       </div>
+
+      {reshelveItem ? (
+        <ReshelvePrompt
+          item={reshelveItem}
+          onDone={() => {
+            setReshelveItem(null);
+            void reload();
+          }}
+        />
+      ) : null}
 
       <div className="card form-stack">
         <PuzzleImage puzzle={item.puzzle} />

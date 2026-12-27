@@ -10,10 +10,13 @@ import { ItemDetailPage } from "../src/pages/ItemDetailPage";
 import { ItemCard } from "../src/components/ItemCard";
 import { ItemsTable } from "../src/components/ItemsTable";
 import { LoansSummary } from "../src/components/LoansSummary";
+import { clearSuggestionsCache } from "../src/hooks/useSuggestions";
 import {
+  fetchSuggestions,
   getItem,
   listCompletions,
   listItems,
+  updateItem,
   type CollectionItemOut,
 } from "../src/api/collection";
 
@@ -24,6 +27,8 @@ vi.mock("../src/api/collection", async (importOriginal) => {
     listItems: vi.fn(),
     getItem: vi.fn(),
     listCompletions: vi.fn(),
+    updateItem: vi.fn(),
+    fetchSuggestions: vi.fn(),
   };
 });
 
@@ -86,9 +91,16 @@ function renderPage(element: React.ReactElement) {
 
 beforeEach(() => {
   window.localStorage.clear();
+  clearSuggestionsCache();
   vi.mocked(listItems).mockReset();
   vi.mocked(getItem).mockReset();
   vi.mocked(listCompletions).mockReset().mockResolvedValue([]);
+  vi.mocked(updateItem).mockReset();
+  // The suggestion datalists fetch once per session; default to an empty
+  // vocabulary unless a test says otherwise.
+  vi.mocked(fetchSuggestions)
+    .mockReset()
+    .mockResolvedValue({ tags: [], locations: [], borrowers: [] });
 });
 
 describe("ItemCard loan duration", () => {
@@ -154,6 +166,107 @@ describe("LoansSummary", () => {
       </AuthProvider>,
     );
     expect(container.querySelector(".card")).toBeNull();
+  });
+
+  it("marks a finished loan returned completed, then asks where it lives", async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    vi.mocked(fetchSuggestions).mockResolvedValue({
+      tags: [],
+      locations: ["Shelf A", "Closet"],
+      borrowers: [],
+    });
+    vi.mocked(updateItem).mockImplementation(async (_id, patch) =>
+      makeItem(
+        {
+          id: "item-9",
+          status: patch.status ?? "completed",
+          storage_location: patch.storage_location ?? null,
+        },
+        { title: "Bastion" },
+      ),
+    );
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+        <LoansSummary
+          items={[
+            makeItem(
+              {
+                id: "item-9",
+                status: "lent_out",
+                borrower: "Sam",
+                lent_out_at: daysAgo(3),
+                completions_count: 2,
+              },
+              { title: "Bastion" },
+            ),
+          ]}
+          onChanged={onChanged}
+        />
+      </MemoryRouter>
+      </AuthProvider>,
+    );
+
+    await user.click(screen.getByTestId("return-item-9"));
+
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-9", { status: "completed" }),
+    );
+    expect(await screen.findByTestId("reshelve-prompt")).toBeVisible();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Shelf A" }));
+    await user.click(screen.getByRole("button", { name: /save location/i }));
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-9", {
+        storage_location: "Shelf A",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("reshelve-prompt")).toBeNull(),
+    );
+    expect(onChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("marks a never-finished loan returned unopened, and Skip keeps the shelf", async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    vi.mocked(updateItem).mockImplementation(async (_id, patch) =>
+      makeItem({ status: patch.status ?? "unopened" }, { title: "Bastion" }),
+    );
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+        <LoansSummary
+          items={[
+            makeItem(
+              {
+                id: "item-9",
+                status: "lent_out",
+                borrower: "Sam",
+                lent_out_at: daysAgo(3),
+              },
+              { title: "Bastion" },
+            ),
+          ]}
+          onChanged={onChanged}
+        />
+      </MemoryRouter>
+      </AuthProvider>,
+    );
+
+    await user.click(screen.getByTestId("return-item-9"));
+
+    await waitFor(() =>
+      expect(updateItem).toHaveBeenCalledWith("item-9", { status: "unopened" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("reshelve-prompt")).toBeNull(),
+    );
+    expect(updateItem).toHaveBeenCalledTimes(1); // no location PATCH
+    expect(onChanged).toHaveBeenCalledTimes(2);
   });
 });
 

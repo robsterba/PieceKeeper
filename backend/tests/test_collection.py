@@ -440,3 +440,25 @@ async def test_suggestions_list_previously_used_values(api, admin, solo):
     stranger = await invited_user(api, admin, f"suggestion{marker[:6]}", PASSWORD)
     theirs = await api.get("/api/v1/collection/suggestions", headers=bearer(stranger["tokens"]))
     assert theirs.json() == {"tags": [], "locations": [], "borrowers": []}
+
+
+async def test_traded_away_clears_the_storage_location(api, solo):
+    """v0.22: a traded-away puzzle is not on the shelf — the location must go
+    with it, or the shelf list lies. Lending keeps the location: the puzzle
+    comes back to the same spot."""
+    tokens = solo["tokens"]
+    added = await add_item(api, tokens, puzzle=_puzzle(uuid.uuid4().hex[:6]))
+    shelved = await patch_item(api, tokens, added["id"], {"storage_location": "Shelf A"})
+    assert shelved.json()["storage_location"] == "Shelf A"
+
+    lent = await patch_item(api, tokens, added["id"], {"status": "lent_out", "borrower": "Sam"})
+    assert lent.json()["storage_location"] == "Shelf A"  # a loan keeps the spot
+
+    traded = await patch_item(api, tokens, added["id"], {"status": "traded_away"})
+    assert traded.status_code == 200
+    assert traded.json()["storage_location"] is None
+
+    # Even an explicit location cannot stick to a puzzle that left the shelf.
+    stubborn = await patch_item(api, tokens, added["id"], {"storage_location": "Loft"})
+    assert stubborn.status_code == 200
+    assert stubborn.json()["storage_location"] is None
