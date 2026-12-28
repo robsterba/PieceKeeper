@@ -385,9 +385,7 @@ async def test_fetch_image_accepts_bare_image_content_type(monkeypatch):
     puzzles failed with a 422 (seen live on Puzzle Warehouse's CDN)."""
     _pin_dns(monkeypatch)
     transport = _mock(
-        lambda request: httpx.Response(
-            200, content=_tiny_png(), headers={"Content-Type": "image"}
-        )
+        lambda request: httpx.Response(200, content=_tiny_png(), headers={"Content-Type": "image"})
     )
     data, content_type = await service.fetch_image(
         "https://cdn.example.com/box.webp", transport=transport
