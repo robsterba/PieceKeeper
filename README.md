@@ -5,7 +5,13 @@ the collection, log completions (timed or not), time solves with a
 server-authoritative clock, dig into speed and competition stats, and share a
 community puzzle catalog.
 
-- Build plan: [piecekeeper-jigsaw-puzzle-collection-app-build-plan.md](./piecekeeper-jigsaw-puzzle-collection-app-build-plan.md)
+**Current release: v1.0.0** — the first stable release. The feature set is
+complete, the flows are covered by the e2e suite, and the API contract is
+frozen: breaking API changes now require a major version bump. The release
+history lives in [CHANGELOG.md](CHANGELOG.md).
+
+- Changelog: [CHANGELOG.md](./CHANGELOG.md)
+- Original build plan: [docs/build-plan.md](./docs/build-plan.md)
 - Theme spec: [style.md](./style.md) (source of truth for all UI)
 
 ## Features
@@ -140,6 +146,10 @@ cp .env.example .env        # edit secrets
 docker compose up --build   # app on http://localhost:8000 (API_PORT)
 ```
 
+Every release is also published as a prebuilt image
+(`ghcr.io/robsterba/piecekeeper:v<version>`, built and pushed by CI), if you
+would rather pull than build.
+
 Registration is open by default: anyone can create an account, and an invite
 token is only needed to join a family/shared catalog. The first account
 created on a fresh database becomes the superuser (the instance owner). Set
@@ -189,7 +199,7 @@ All knobs live in `.env` (see `.env.example` for the full annotated list):
 | `STORAGE_BACKEND` | `local` | `local` volume or `s3`/`minio` |
 | `LOOKUP_PROVIDERS` | `[]` | Barcode lookup adapters in priority order; `["http"]` enables the lookup sidecar, `"serper"` the search fallback |
 | `LOOKUP_HTTP_URL` | empty | The sidecar's barcode endpoint (required for the `http` provider) |
-| `LOOKUP_UPCITEMDB_KEY` | empty | Sidecar only: UPCitemdb free-tier key; empty disables that upstream |
+| `LOOKUP_UPCITEMDB_KEY` | empty | Sidecar only: UPCitemdb runs keyless on the free tier; a key only upgrades the quota |
 | `LOOKUP_EANDB_KEY` | empty | Sidecar only: ean-db.com JWT; empty disables that upstream |
 | `LOOKUP_MSP_TOKEN` | empty | Sidecar only: myspeedpuzzling.com personal access token; empty disables that upstream |
 | `LOOKUP_SERPER_KEY` | empty | serper.dev API key (required for the `serper` provider) |
@@ -202,12 +212,14 @@ All knobs live in `.env` (see `.env.example` for the full annotated list):
 ## Repository layout
 
 ```
-backend/   FastAPI app (core/ + modules/), Alembic migrations, tests
-frontend/  React 18 + Vite TypeScript PWA shell
-lookup/    Barcode lookup sidecar (opt-in compose profile; its own README)
-backup/    Scheduled backup sidecar scripts + restore docs (its own README)
-e2e/       Playwright end-to-end tests (desktop + 375px mobile)
-VERSION    Single source of truth for the app version (semver, no v prefix)
+backend/      FastAPI app (core/ + modules/), Alembic migrations, tests
+frontend/     React 18 + Vite TypeScript PWA shell
+lookup/       Barcode lookup sidecar (opt-in compose profile; its own README)
+backup/       Scheduled backup sidecar scripts + restore docs (its own README)
+e2e/          Playwright end-to-end tests (desktop + 375px mobile)
+docs/         The original build plan (design history)
+CHANGELOG.md  Release notes, v0.2.0 to the present
+VERSION       Single source of truth for the app version (semver, no v prefix)
 ```
 
 ## Development
@@ -235,8 +247,12 @@ API contract flow (breaking changes must be intentional):
 3. `cd frontend && npm run generate:api` regenerates
    `frontend/src/api/schema.d.ts` from the snapshot.
 
-Releases bump the `VERSION` file: it feeds `/api/version`, the UI badge, and
-the OpenAPI snapshot's `info.version`.
+Releases flow through `make release VERSION=x.y.z`: it bumps the `VERSION`
+file (which feeds `/api/version`, the UI badge, and the OpenAPI snapshot's
+`info.version`) and refreshes the contract snapshot in the same commit —
+never edit `VERSION` directly. Add a `CHANGELOG.md` entry, commit, tag
+`vx.y.z`, and push; CI then publishes the image to ghcr.io tagged
+`v<version>`.
 
 ## CI
 
@@ -247,3 +263,5 @@ Every push and PR (`.github/workflows/ci.yml`) runs:
 - **E2E** — the compose stack plus the Playwright suite on desktop and
   375px mobile viewports, then a cloud-parity boot of the same image against
   an external-style DB and S3-compatible storage
+- **Image** — on main, CI also builds and publishes the image to ghcr.io,
+  tagged `latest` and `v<version>`
