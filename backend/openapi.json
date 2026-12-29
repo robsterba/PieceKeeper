@@ -3303,25 +3303,6 @@
         "title": "SuggestionsOut",
         "type": "object"
       },
-      "TagOut": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "TagOut",
-        "type": "object"
-      },
       "TimerCreate": {
         "properties": {
           "item_id": {
@@ -4027,7 +4008,7 @@
   },
   "info": {
     "title": "PieceKeeper API",
-    "version": "0.24.0"
+    "version": "1.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5786,36 +5767,6 @@
           }
         ],
         "summary": "Values used before: tags, storage locations, and lender names",
-        "tags": [
-          "collection"
-        ]
-      }
-    },
-    "/api/v1/collection/tags": {
-      "get": {
-        "operationId": "list_tags_api_v1_collection_tags_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/TagOut"
-                  },
-                  "title": "Response List Tags Api V1 Collection Tags Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "List all tags in the current user's workspaces",
         "tags": [
           "collection"
         ]
