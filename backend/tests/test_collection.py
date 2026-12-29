@@ -384,9 +384,7 @@ async def test_tags_reuse_case_insensitively(api, solo):
     # The existing tag is reused and keeps its original casing.
     assert second["tags"] == [f"Season {marker}".title()]
 
-    suggestions = await api.get(
-        "/api/v1/collection/suggestions", headers=bearer(solo["tokens"])
-    )
+    suggestions = await api.get("/api/v1/collection/suggestions", headers=bearer(solo["tokens"]))
     names = suggestions.json()["tags"]
     assert len([n for n in names if n.lower() == lower]) == 1
 
