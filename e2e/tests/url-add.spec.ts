@@ -1,9 +1,5 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { ensureAdmin, loginViaUi, type UserCast } from "./helpers";
 
 // v0.7.0 acceptance (build brief: add-by-url): paste a store product link,
 // get the add form prefilled as an unverified hint, save it — typically to
@@ -13,28 +9,8 @@ import {
 // api container itself (never a real store): the compose e2e stack sets
 // URL_LOOKUP_ALLOW_PRIVATE_TARGETS=true for exactly this purpose.
 
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
 const FIXTURE_URL = "http://api:8000/url-fixture-store.html";
 const FIXTURE_BARCODE = "4005556123456";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
 
 async function inviteUser(request: APIRequestContext): Promise<UserCast> {
   const adminToken = await ensureAdmin(request);
@@ -68,14 +44,6 @@ async function inviteUser(request: APIRequestContext): Promise<UserCast> {
     password,
     accessToken: ((await login.json()) as { access_token: string }).access_token,
   };
-}
-
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
 }
 
 test.describe("v0.7.0: add a puzzle by store URL", () => {

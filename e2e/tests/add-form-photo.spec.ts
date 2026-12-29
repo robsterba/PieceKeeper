@@ -1,55 +1,16 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { TINY_PNG, loginViaUi, registerUser } from "./helpers";
 
 // v0.18 acceptance: when a scan finds nothing, the add screen itself can
 // carry the box photo — pick a file up front, save, and the new catalog entry
 // already has its image across the UI without a second trip through edit.
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
-  "base64",
-);
-
-async function registerUser(request: APIRequestContext): Promise<UserCast> {
-  const email = `e2e-v018-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string })
-      .access_token,
-  };
-}
-
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
 
 test.describe("v0.18: box photo in the add screen", () => {
   test("a photo picked while adding ships with the new catalog entry", async ({
     page,
     request,
   }) => {
-    const user = await registerUser(request);
+    const user = await registerUser(request, "add-form-photo");
     await loginViaUi(page, user);
 
     // The scan-miss path lands on the add form with the barcode prefilled.

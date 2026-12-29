@@ -7,6 +7,9 @@ const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:8000";
 
 export default defineConfig({
   testDir: "./tests",
+  // The first account on a fresh DB becomes the superuser; the admin that
+  // many specs log in as must be that account (see global-setup.ts).
+  globalSetup: "./global-setup",
   timeout: 30_000,
   retries: process.env.CI ? 1 : 0,
   workers: 1, // shared compose DB: tests arrange state via API, run serially

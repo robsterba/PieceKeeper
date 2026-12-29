@@ -1,9 +1,5 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { inviteUser, loginViaUi } from "./helpers";
 
 // v0.10.0 acceptance: the lookup sidecar (compose profile "lookup", wired as
 // the "http" provider) turns barcode scans into unverified catalog hints.
@@ -14,9 +10,6 @@ import {
 //
 // The enrichment lands in the instance-wide catalog, so the two Playwright
 // projects must not share a barcode — each scans its own corpus row.
-
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
 
 // Corpus rows from lookup/fixtures/sample-corpus.tsv (boot-imported via
 // LOOKUP_BOOTSTRAP_IMPORT in the e2e stack). One per project.
@@ -35,68 +28,6 @@ const CORPUS_ROWS = {
   },
 } as const;
 
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
-
-async function inviteUser(request: APIRequestContext): Promise<UserCast> {
-  const adminToken = await ensureAdmin(request);
-  const workspaces = await request.get("/api/v1/workspaces", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  const personal = (
-    (await workspaces.json()) as { id: string; is_personal: boolean }[]
-  ).find((w) => w.is_personal);
-  const invite = await request.post("/api/v1/invites", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-    data: { workspace_id: personal!.id, role: "member" },
-  });
-  expect(invite.ok()).toBeTruthy();
-  const token = ((await invite.json()) as { token: string }).token;
-
-  const email = `e2e-lookup-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password, invite_token: token },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string }).access_token,
-  };
-}
-
-async function loginViaUi(page: Page, user: {
-  email: string;
-  password: string;
-}): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
 test.describe("v0.10.0 lookup sidecar", () => {
   test("a corpus-only scan enriches through the sidecar and resolves on rescan", async ({
     page,
@@ -105,7 +36,7 @@ test.describe("v0.10.0 lookup sidecar", () => {
     const row = CORPUS_ROWS[
       test.info().project.name as keyof typeof CORPUS_ROWS
     ];
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "lookup-sidecar");
     await loginViaUi(page, user);
 
     // First scan: PieceKeeper's catalog has never seen this barcode. The

@@ -1,4 +1,5 @@
-import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { inviteUser, loginViaUi } from "./helpers";
 
 // Phase 1 acceptance: add a puzzle in under 30 seconds manually, log a past
 // completion, stats reflect it — on desktop and 375px mobile (plan §12).
@@ -6,73 +7,11 @@ import { expect, type APIRequestContext, type Page, test } from "@playwright/tes
 // State is arranged via the API (fresh invited user per test); the UI drives
 // exactly what is under test: the add form, the completion form, the stats.
 
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
-
-async function inviteUser(request: APIRequestContext): Promise<UserCast> {
-  const adminToken = await ensureAdmin(request);
-  const workspaces = await request.get("/api/v1/workspaces", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  const personal = (
-    (await workspaces.json()) as { id: string; is_personal: boolean }[]
-  ).find((w) => w.is_personal);
-  const invite = await request.post("/api/v1/invites", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-    data: { workspace_id: personal!.id, role: "member" },
-  });
-  expect(invite.ok()).toBeTruthy();
-  const token = ((await invite.json()) as { token: string }).token;
-
-  const email = `e2e-collector-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password, invite_token: token },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string }).access_token,
-  };
-}
-
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
 test("add a puzzle manually, log a completion, see it in stats", async ({
   page,
   request,
 }) => {
-  const user = await inviteUser(request);
+  const user = await inviteUser(request, "collection");
   await loginViaUi(page, user);
 
   // Add puzzle: brand, title, pieces — the under-30-seconds flow.
@@ -129,7 +68,7 @@ test("add a puzzle manually, log a completion, see it in stats", async ({
 });
 
 test("CSV export downloads the collection", async ({ page, request }) => {
-  const user = await inviteUser(request);
+  const user = await inviteUser(request, "collection");
   const created = await request.post("/api/v1/collection/items", {
     headers: { Authorization: `Bearer ${user.accessToken}` },
     data: {
@@ -150,7 +89,7 @@ test("CSV export downloads the collection", async ({ page, request }) => {
 });
 
 test("empty collection shows the onboarding nudge", async ({ page, request }) => {
-  const user = await inviteUser(request);
+  const user = await inviteUser(request, "collection");
   await loginViaUi(page, user);
   await expect(
     page.getByText(/Your collection is empty. Add your first puzzle/i),
@@ -164,7 +103,7 @@ test("lent-out flow asks for the lender and shows it on the card", async ({
   page,
   request,
 }) => {
-  const user = await inviteUser(request);
+  const user = await inviteUser(request, "collection");
   await loginViaUi(page, user);
 
   const marker = `Garden ${Math.random().toString(36).slice(2, 7)}`;
@@ -185,7 +124,7 @@ test("storage location sits next to status and persists after reload", async ({
   page,
   request,
 }) => {
-  const user = await inviteUser(request);
+  const user = await inviteUser(request, "collection");
   const marker = `Attic ${Math.random().toString(36).slice(2, 7)}`;
   const created = await request.post("/api/v1/collection/items", {
     headers: { Authorization: `Bearer ${user.accessToken}` },

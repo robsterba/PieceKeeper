@@ -1,9 +1,5 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { ensureAdmin, loginViaUi, type UserCast } from "./helpers";
 
 // v0.8.0 acceptance: a couple shares one household collection. Both see the
 // same puzzles and each other's completed state (dates only); times, stats,
@@ -12,29 +8,9 @@ import {
 // and an existing one (accept in place), and a together-solve marks the whole
 // household completed.
 
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdminToken(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
-
 /** Register a user through an admin invite (the self-hosted bootstrap path). */
 async function inviteUser(request: APIRequestContext): Promise<UserCast> {
-  const adminToken = await ensureAdminToken(request);
+  const adminToken = await ensureAdmin(request);
   const workspaces = await request.get("/api/v1/workspaces", {
     headers: { Authorization: `Bearer ${adminToken}` },
   });
@@ -79,14 +55,6 @@ async function registerWithToken(
     password,
     accessToken: ((await login.json()) as { access_token: string }).access_token,
   };
-}
-
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
 }
 
 /** Chips and member lists show the display name (email local-part without

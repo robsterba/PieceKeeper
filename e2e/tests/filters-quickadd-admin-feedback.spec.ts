@@ -4,32 +4,14 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAdmin, type UserCast } from "./helpers";
 
 // v0.9.2 acceptance: the quick-wins batch — piece-count bounds filter the
 // collection; Quick Add replaces Scan in the nav (panels chosen in Settings:
 // add by URL, scan/enter a UPC, or both); a header feedback box where anyone
 // can send a bug/idea/question that superusers review in Settings.
 
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
 const FIXTURE_URL = "http://api:8000/url-fixture-store.html";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
 
 async function inviteUser(request: APIRequestContext): Promise<UserCast> {
   const adminToken = await ensureAdmin(request);

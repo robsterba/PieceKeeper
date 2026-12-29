@@ -2,36 +2,17 @@ import {
   expect,
   test,
   type APIRequestContext,
-  type Browser,
   type Page,
 } from "@playwright/test";
+import { ensureAdmin, loginViaUi, uniqueBarcode, type UserCast } from "./helpers";
 
 // Phase 4 acceptance (plan §12): two users scanning the same barcode converge
 // on one verified catalog entry; a share link works logged out. As in
-// phase2.spec.ts, the camera cannot decode in headless Chromium, so the scan
-// flow is driven through the manual-entry field (the same pipeline §6).
+// scanning-offline-photos.spec.ts, the camera cannot decode in headless
+// Chromium, so the scan flow is driven through the manual-entry field (the
+// same pipeline §6).
 // Contribution flows through the default personal workspace of each invited
 // user, so the two scanners are non-contributors to each other's entries.
-
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
 
 async function inviteUser(request: APIRequestContext): Promise<UserCast> {
   const adminToken = await ensureAdmin(request);
@@ -67,21 +48,9 @@ async function inviteUser(request: APIRequestContext): Promise<UserCast> {
   };
 }
 
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
 async function logoutViaUi(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
-}
-
-function uniqueBarcode(): string {
-  return `4${Date.now()}${Math.random().toString(10).slice(2, 6)}`;
 }
 
 test.describe("Phase 4: community catalog", () => {

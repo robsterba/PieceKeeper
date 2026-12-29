@@ -1,9 +1,5 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { loginViaUi } from "./helpers";
 
 // v0.15 acceptance (MySpeedPuzzling import): link a personal access token,
 // preview the account's results, import them as completions — tagged speed
@@ -53,14 +49,6 @@ async function registerTestUser(
     accessToken: ((await login.json()) as { access_token: string })
       .access_token,
   };
-}
-
-async function loginViaUi(page: Page, user: TestUser): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
 }
 
 test("link MySpeedPuzzling, import results, and import again as a no-op", async ({

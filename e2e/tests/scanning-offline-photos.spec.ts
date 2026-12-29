@@ -1,9 +1,5 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { inviteUser, loginViaUi, uniqueBarcode } from "./helpers";
 
 // Phase 2 acceptance (plan §12): scan a barcode and get either a match or a
 // fast manual path; take and view photos; add a puzzle with no signal and
@@ -12,76 +8,10 @@ import {
 // same pipeline the camera feeds (§6 steps 2-5); the decode layer is covered
 // by Vitest.
 
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
-
-async function inviteUser(request: APIRequestContext): Promise<UserCast> {
-  const adminToken = await ensureAdmin(request);
-  const workspaces = await request.get("/api/v1/workspaces", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  const personal = (
-    (await workspaces.json()) as { id: string; is_personal: boolean }[]
-  ).find((w) => w.is_personal);
-  const invite = await request.post("/api/v1/invites", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-    data: { workspace_id: personal!.id, role: "member" },
-  });
-  expect(invite.ok()).toBeTruthy();
-  const token = ((await invite.json()) as { token: string }).token;
-
-  const email = `e2e-phase2-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password, invite_token: token },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string }).access_token,
-  };
-}
-
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
 async function waitForServiceWorker(page: Page): Promise<void> {
   // The precached shell is what serves the app offline; make sure the SW
   // is active before the test pulls the network.
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-}
-
-function uniqueBarcode(): string {
-  return `4${Date.now()}${Math.random().toString(10).slice(2, 6)}`;
 }
 
 test.describe("Phase 2: scanning", () => {
@@ -89,7 +19,7 @@ test.describe("Phase 2: scanning", () => {
     page,
     request,
   }) => {
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "scanning-offline-photos");
     await loginViaUi(page, user);
 
     // Arrange: a catalog entry exists because someone added this puzzle
@@ -125,7 +55,7 @@ test.describe("Phase 2: scanning", () => {
   });
 
   test("an unknown barcode leads to a prefilled manual add", async ({ page, request }) => {
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "scanning-offline-photos");
     await loginViaUi(page, user);
 
     const barcode = uniqueBarcode();
@@ -165,7 +95,7 @@ test.describe("Phase 2: offline adds", () => {
     request,
   }) => {
     test.setTimeout(60_000);
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "scanning-offline-photos");
     await loginViaUi(page, user);
     await waitForServiceWorker(page);
 
@@ -198,7 +128,7 @@ test.describe("Phase 2: photos", () => {
     page,
     request,
   }) => {
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "scanning-offline-photos");
 
     // Arrange: one item with one logged completion.
     const marker = `Sunset ${Math.random().toString(36).slice(2, 7)}`;

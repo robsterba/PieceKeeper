@@ -1,71 +1,11 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { inviteUser, loginViaUi, marker } from "./helpers";
 
 // v0.23 acceptance: multi-puzzle packages. One retail box, several distinct
 // puzzles: shared box facts (barcode, image, brand, title), one catalog row
 // and one collection item per member — so each puzzle lives its own
 // lifecycle. The add form builds the box in one save, and the duplicate
 // guard recognizes a pack barcode and offers the pack flow.
-
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdminToken(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string })["access_token"];
-}
-
-async function makeUser(request: APIRequestContext): Promise<UserCast> {
-  const adminToken = await ensureAdminToken(request);
-  const workspaces = await request.get("/api/v1/workspaces", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  const personal = (
-    (await workspaces.json()) as { id: string; is_personal: boolean }[]
-  ).find((w) => w.is_personal)!;
-  const invite = await request.post("/api/v1/invites", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-    data: { workspace_id: personal.id, role: "member" },
-  });
-  expect(invite.ok()).toBeTruthy();
-  const email = `e2e-pack-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: {
-      email,
-      password,
-      invite_token: ((await invite.json()) as { token: string }).token,
-    },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string })["access_token"],
-  };
-}
 
 async function addPack(
   request: APIRequestContext,
@@ -80,24 +20,12 @@ async function addPack(
   return ((await added.json()) as { items: { id: string }[] }).items;
 }
 
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
-function marker(name: string): string {
-  return `${name} ${Math.random().toString(36).slice(2, 7)}`;
-}
-
 test.describe("Multi-puzzle packages (v0.23)", () => {
   test("a box lands as one card per puzzle, linked as a set", async ({
     page,
     request,
   }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "pack");
     const title = marker("Box Set");
     const barcode = `PK${Date.now().toString(36)}${Math.random()
       .toString(36)
@@ -174,7 +102,7 @@ test.describe("Multi-puzzle packages (v0.23)", () => {
   });
 
   test("each member lives its own lifecycle", async ({ page, request }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "pack");
     const title = marker("Solo Box");
     const items = await addPack(request, user.accessToken, {
       pack: { brand: "PackBrand", title, barcode: null },
@@ -211,7 +139,7 @@ test.describe("Multi-puzzle packages (v0.23)", () => {
     page,
     request,
   }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "pack");
     const title = marker("Guarded Box");
     const barcode = `PK${Date.now().toString(36)}${Math.random()
       .toString(36)

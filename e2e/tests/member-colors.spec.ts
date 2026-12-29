@@ -4,6 +4,7 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
+import { ensureAdmin, loginViaUi, type UserCast } from "./helpers";
 
 // Member check colors acceptance: each household member picks a check color in Settings,
 // and the covers grid shows one colored check per member who finished a
@@ -11,30 +12,10 @@ import {
 // at a glance. Members without a chosen color keep the default green, and a
 // manually completed status (no logged completions) keeps the neutral check.
 
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
 // Covers tiles carry no text, so each tile is found by its image's
 // accessible name ("brand title") — the items need a real image_url.
 const BOX_IMAGE =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect width='100%25' height='100%25' fill='%232F587F'/%3E%3Ccircle cx='200' cy='150' r='60' fill='%23F5F8FA'/%3E%3C/svg%3E";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdminToken(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
 
 async function invitedUser(
   request: APIRequestContext,
@@ -60,14 +41,6 @@ async function invitedUser(
   };
 }
 
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
 /** Pick a check color from the Settings profile card and save it. */
 async function pickCheckColor(page: Page, color: string): Promise<void> {
   await page.goto("/settings");
@@ -85,7 +58,7 @@ test.describe("Member check colors", () => {
     page,
     request,
   }) => {
-    const adminToken = await ensureAdminToken(request);
+    const adminToken = await ensureAdmin(request);
     const workspaces = await request.get("/api/v1/workspaces", {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
@@ -213,7 +186,7 @@ test.describe("Member check colors", () => {
     page,
     request,
   }) => {
-    const adminToken = await ensureAdminToken(request);
+    const adminToken = await ensureAdmin(request);
     const workspaces = await request.get("/api/v1/workspaces", {
       headers: { Authorization: `Bearer ${adminToken}` },
     });

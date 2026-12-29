@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type APIRequestContext, test } from "@playwright/test";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAdmin } from "./helpers";
 
 // Phase 0 acceptance: compose up gives a running app with login; both themes
 // render; register/login/theme flows work on desktop and 375px mobile.
@@ -16,24 +17,6 @@ const APP_VERSION = readFileSync(
   fileURLToPath(new URL("../../VERSION", import.meta.url)),
   "utf-8",
 ).trim();
-
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-async function ensureAdmin(request: APIRequestContext) {
-  // On a fresh DB this is the first-account bootstrap (instance superuser,
-  // both registration modes); afterwards a 400 (already exists) is fine —
-  // the login that follows is what matters.
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  const tokens = (await login.json()) as { access_token: string };
-  return tokens.access_token;
-}
 
 async function mintInvite(request: APIRequestContext): Promise<string> {
   const accessToken = await ensureAdmin(request);

@@ -1,74 +1,9 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { inviteUser, loginViaUi, marker } from "./helpers";
 
 // v0.5.0 acceptance: the item page leads with the box image, loans are
 // visible (card chip + loans summary), and the table view gives dense
 // sortable rows that persist like the other views.
-
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
-
-async function inviteUser(request: APIRequestContext): Promise<UserCast> {
-  const adminToken = await ensureAdmin(request);
-  const workspaces = await request.get("/api/v1/workspaces", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  const personal = (
-    (await workspaces.json()) as { id: string; is_personal: boolean }[]
-  ).find((w) => w.is_personal);
-  const invite = await request.post("/api/v1/invites", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-    data: { workspace_id: personal!.id, role: "member" },
-  });
-  expect(invite.ok()).toBeTruthy();
-  const token = ((await invite.json()) as { token: string }).token;
-
-  const email = `e2e-v05-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password, invite_token: token },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string }).access_token,
-  };
-}
-
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
-function marker(prefix: string): string {
-  return `${prefix} ${Math.random().toString(36).slice(2, 7)}`;
-}
 
 async function addItem(
   request: APIRequestContext,
@@ -86,7 +21,7 @@ async function addItem(
 
 test.describe("v0.5.0 collection in depth", () => {
   test("box image, loans, and the table view", async ({ page, request }) => {
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "loans-table-view");
     const withImage = marker("Summit");
     const lentTitle = marker("Loaner");
     const small = marker("Tiny");
@@ -119,7 +54,7 @@ test.describe("v0.5.0 collection in depth", () => {
             name: "box.png",
             mimeType: "image/png",
             buffer: Buffer.from(
-              // 1x1 red PNG: decodes server-side (v04.spec uses the same).
+              // 1x1 red PNG: decodes server-side (same payload as TINY_PNG).
               "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
               "base64",
             ),

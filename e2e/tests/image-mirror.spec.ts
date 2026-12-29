@@ -1,9 +1,11 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+  ensureAdmin,
+  loginViaUi,
+  marker,
+  uniqueBarcode,
+  type UserCast,
+} from "./helpers";
 
 // v0.10.2 acceptance: external image mirroring. Entries added by URL keep
 // the store's CDN image URL, which tracking protection (Firefox ETP, uBlock,
@@ -16,26 +18,7 @@ import {
 // and the mirror's plain-http retry rescues it — the exact shape of a real
 // http-only image CDN.
 
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
 const IMAGE_URL = "http://api:8000/logo.jpeg";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
 
 async function inviteUser(request: APIRequestContext): Promise<UserCast> {
   const adminToken = await ensureAdmin(request);
@@ -69,25 +52,6 @@ async function inviteUser(request: APIRequestContext): Promise<UserCast> {
     password,
     accessToken: ((await login.json()) as { access_token: string }).access_token,
   };
-}
-
-async function loginViaUi(page: Page, user: {
-  email: string;
-  password: string;
-}): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
-function uniqueBarcode(): string {
-  return `4${Date.now()}${Math.random().toString(10).slice(2, 6)}`;
-}
-
-function marker(prefix: string): string {
-  return `${prefix} ${Math.random().toString(36).slice(2, 7)}`;
 }
 
 test.describe("v0.10.2: external image mirroring", () => {

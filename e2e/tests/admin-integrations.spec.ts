@@ -1,28 +1,11 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAdmin } from "./helpers";
 
 // v0.12.0 acceptance: the admin Integrations card reads the deployment's
 // real wiring — provider chain, sidecar corpus, worker heartbeat, cached
 // enrichment — and the live check exercises the free sidecar path end to
 // end. The e2e stack runs LOOKUP_PROVIDERS=["http"] with the lookup sidecar
 // booted, so the serper check (and its credit cost) is absent here.
-
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-async function ensureAdmin(request: APIRequestContext): Promise<void> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-}
 
 async function loginViaUi(page: Page): Promise<void> {
   await page.goto("/login");

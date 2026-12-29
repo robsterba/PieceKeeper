@@ -1,87 +1,21 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { inviteUser, loginViaUi } from "./helpers";
 
 // v0.3.0/v0.9.0 acceptance: the collection opens as an image-forward
 // grid, an entry without an image shows a placeholder, the minimized
 // covers grid (image + completed check) stays one tap away, and the choice
 // survives a reload (localStorage).
 
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
 // Inline SVG data URL: renders offline, no external host needed.
 const BOX_IMAGE =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect width='100%25' height='100%25' fill='%232F587F'/%3E%3Ccircle cx='200' cy='150' r='60' fill='%23F5F8FA'/%3E%3C/svg%3E";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
-
-async function inviteUser(request: APIRequestContext): Promise<UserCast> {
-  const adminToken = await ensureAdmin(request);
-  const workspaces = await request.get("/api/v1/workspaces", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  const personal = (
-    (await workspaces.json()) as { id: string; is_personal: boolean }[]
-  ).find((w) => w.is_personal);
-  const invite = await request.post("/api/v1/invites", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-    data: { workspace_id: personal!.id, role: "member" },
-  });
-  expect(invite.ok()).toBeTruthy();
-  const token = ((await invite.json()) as { token: string }).token;
-
-  const email = `e2e-views-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password, invite_token: token },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string }).access_token,
-  };
-}
-
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
 
 test.describe("v0.9.0 collection views", () => {
   test("grid shows images clearly, covers stays minimal, and the choice persists", async ({
     page,
     request,
   }) => {
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "collection-views");
     const withImage = `Fresco ${Math.random().toString(36).slice(2, 7)}`;
     const withoutImage = `Plains ${Math.random().toString(36).slice(2, 7)}`;
     const solved = `Summit ${Math.random().toString(36).slice(2, 7)}`;
@@ -161,7 +95,7 @@ test.describe("v0.9.0 collection views", () => {
 
 test.describe("Collection page size", () => {
   test("the per-page choice pages the grid and persists", async ({ page, request }) => {
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "collection-views");
 
     // Thirty puzzles: one page at the default 48, two at 24.
     for (let i = 0; i < 30; i++) {

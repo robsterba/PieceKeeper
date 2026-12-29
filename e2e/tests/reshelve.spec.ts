@@ -1,62 +1,20 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+  ensureAdmin,
+  loginViaUi,
+  registerUser,
+  type UserCast,
+} from "./helpers";
 
 // v0.21 acceptance: the shelf keeps up with the solve. A logged completion
 // asks "where does it live now?" — one chip tap reshelves the puzzle — and
 // a started timer puts it in progress on its own. The prompt can be turned
 // off per device, from its own checkbox or from Settings.
 
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdminToken(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string })["access_token"];
-}
-
-async function invitedUser(
-  request: APIRequestContext,
-  inviteToken: string,
-): Promise<UserCast> {
-  const email = `e2e-reshelve-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password, invite_token: inviteToken },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string })["access_token"],
-  };
-}
-
 async function addUserWithPuzzles(
   request: APIRequestContext,
 ): Promise<{ user: UserCast; itemIds: string[]; titles: string[] }> {
-  const adminToken = await ensureAdminToken(request);
+  const adminToken = await ensureAdmin(request);
   const workspaces = await request.get("/api/v1/workspaces", {
     headers: { Authorization: `Bearer ${adminToken}` },
   });
@@ -68,8 +26,9 @@ async function addUserWithPuzzles(
     data: { workspace_id: personal.id, role: "member" },
   });
   expect(invite.ok()).toBeTruthy();
-  const user = await invitedUser(
+  const user = await registerUser(
     request,
+    "reshelve",
     ((await invite.json()) as { token: string }).token,
   );
 
@@ -94,14 +53,6 @@ async function addUserWithPuzzles(
     titles.push(title);
   }
   return { user, itemIds, titles };
-}
-
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
 }
 
 test.describe("Reshelve prompt and timer-driven status (v0.21)", () => {

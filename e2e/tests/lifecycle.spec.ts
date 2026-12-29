@@ -1,76 +1,10 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { inviteUser, loginViaUi, marker } from "./helpers";
 
 // v0.22 acceptance: one-tap lifecycle moves. A returned loan lands where
 // reality puts it (completed if it was ever finished, unopened otherwise)
 // and asks where it goes back; a wishlist puzzle becomes owned from its own
 // page or straight from Discover; trading a puzzle away clears its shelf.
-
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdminToken(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string })["access_token"];
-}
-
-async function invitedUser(
-  request: APIRequestContext,
-  inviteToken: string,
-): Promise<UserCast> {
-  const email = `e2e-lifecycle-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password, invite_token: inviteToken },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string })["access_token"],
-  };
-}
-
-async function makeUser(request: APIRequestContext): Promise<UserCast> {
-  const adminToken = await ensureAdminToken(request);
-  const workspaces = await request.get("/api/v1/workspaces", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  const personal = (
-    (await workspaces.json()) as { id: string; is_personal: boolean }[]
-  ).find((w) => w.is_personal)!;
-  const invite = await request.post("/api/v1/invites", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-    data: { workspace_id: personal.id, role: "member" },
-  });
-  expect(invite.ok()).toBeTruthy();
-  return invitedUser(
-    request,
-    ((await invite.json()) as { token: string }).token,
-  );
-}
 
 async function addItem(
   request: APIRequestContext,
@@ -107,24 +41,12 @@ async function itemJson(
   };
 }
 
-async function loginViaUi(page: Page, user: UserCast): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
-function marker(name: string): string {
-  return `${name} ${Math.random().toString(36).slice(2, 7)}`;
-}
-
 test.describe("One-tap lifecycle moves (v0.22)", () => {
   test("a returned loan lands completed or unopened and asks where it goes", async ({
     page,
     request,
   }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "lifecycle");
     const finishedTitle = marker("Finished Loan");
     const freshTitle = marker("Fresh Loan");
 
@@ -204,7 +126,7 @@ test.describe("One-tap lifecycle moves (v0.22)", () => {
     page,
     request,
   }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "lifecycle");
     const title = marker("Wishful");
     const itemId = await addItem(request, user.accessToken, {
       puzzle: { brand: "Lifecycle", title, piece_count: 1000 },
@@ -231,7 +153,7 @@ test.describe("One-tap lifecycle moves (v0.22)", () => {
     page,
     request,
   }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "lifecycle");
     const title = marker("Discovery");
     const itemId = await addItem(request, user.accessToken, {
       puzzle: { brand: "Lifecycle", title, piece_count: 1000 },
@@ -257,7 +179,7 @@ test.describe("One-tap lifecycle moves (v0.22)", () => {
   });
 
   test("trading a puzzle away clears its shelf", async ({ page, request }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "lifecycle");
     const title = marker("Traded");
     const itemId = await addItem(request, user.accessToken, {
       puzzle: { brand: "Lifecycle", title, piece_count: 2000 },
@@ -283,7 +205,7 @@ test.describe("One-tap lifecycle moves (v0.22)", () => {
     page,
     request,
   }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "lifecycle");
     const title = marker("Record");
     const itemId = await addItem(request, user.accessToken, {
       puzzle: {
@@ -336,7 +258,7 @@ test.describe("One-tap lifecycle moves (v0.22)", () => {
     page,
     request,
   }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "lifecycle");
     const title = marker("Piecekeeper");
     const itemId = await addItem(request, user.accessToken, {
       puzzle: { brand: "Lifecycle", title, piece_count: 1000 },
@@ -382,7 +304,7 @@ test.describe("One-tap lifecycle moves (v0.22)", () => {
     page,
     request,
   }) => {
-    const user = await makeUser(request);
+    const user = await inviteUser(request, "lifecycle");
     const title = marker("Duplicate");
     const existingId = await addItem(request, user.accessToken, {
       puzzle: { brand: "Lifecycle", title, piece_count: 1000 },

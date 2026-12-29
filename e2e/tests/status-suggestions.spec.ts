@@ -1,33 +1,10 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { loginViaUi, registerUser } from "./helpers";
 
 // v0.17 usability: a logged completion flips the item to completed (no extra
 // trip to the status dropdown), and the add form datalists surface previously
 // used shelf names and tags so the vocabulary stays clean instead of forking
 // near-duplicate spellings.
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function registerUser(request: APIRequestContext): Promise<UserCast> {
-  const email = `e2e-v017-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string }).access_token,
-  };
-}
 
 async function addItem(
   request: APIRequestContext,
@@ -50,20 +27,12 @@ async function addItem(
   return { id: ((await response.json()) as { id: string }).id };
 }
 
-async function loginViaUi(page: Page, user: { email: string; password: string }): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
 test.describe("v0.17: completion status and form suggestions", () => {
   test("logging a completion flips the puzzle to completed by itself", async ({
     page,
     request,
   }) => {
-    const user = await registerUser(request);
+    const user = await registerUser(request, "status-suggestions");
     const item = await addItem(request, user.accessToken);
 
     await loginViaUi(page, user);
@@ -89,7 +58,7 @@ test.describe("v0.17: completion status and form suggestions", () => {
     request,
   }) => {
     const marker = `${Date.now()}${Math.random().toString(10).slice(2, 5)}`;
-    const user = await registerUser(request);
+    const user = await registerUser(request, "status-suggestions");
     await addItem(request, user.accessToken, {
       storage_location: `Shelf ${marker}`,
       tags: [`tag-${marker}`],

@@ -1,33 +1,10 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { registerUser } from "./helpers";
 
 // v0.16: personal puzzle ratings. The difficulty field is retired in favor of
 // a 1-5 enjoyment rating that is private per member (the household analog of
 // times): the shared catalog shows what was puzzled, not who liked it. Rated
 // on the item page or at completion time; feeds the stats average.
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function registerUser(request: APIRequestContext): Promise<UserCast> {
-  const email = `e2e-v016-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string }).access_token,
-  };
-}
 
 async function addItem(
   request: APIRequestContext,
@@ -94,7 +71,7 @@ test.describe("v0.16: personal puzzle ratings", () => {
     page,
     request,
   }) => {
-    const user = await registerUser(request);
+    const user = await registerUser(request, "ratings");
     const item = await addItem(request, user.accessToken);
 
     await loginViaUi(page, user);
@@ -123,7 +100,7 @@ test.describe("v0.16: personal puzzle ratings", () => {
   });
 
   test("a logged completion can carry an enjoyment rating", async ({ page, request }) => {
-    const user = await registerUser(request);
+    const user = await registerUser(request, "ratings");
     const item = await addItem(request, user.accessToken);
 
     await loginViaUi(page, user);
@@ -145,7 +122,7 @@ test.describe("v0.16: personal puzzle ratings", () => {
   });
 
   test("household members rate the same puzzle privately", async ({ page, request }) => {
-    const owner = await registerUser(request);
+    const owner = await registerUser(request, "ratings");
     const workspace = await request.post("/api/v1/workspaces", {
       headers: { Authorization: `Bearer ${owner.accessToken}` },
       data: { name: "Rating Household" },

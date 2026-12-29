@@ -4,65 +4,19 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
+import {
+  ADMIN_EMAIL,
+  ADMIN_PASSWORD,
+  ensureAdmin,
+  inviteUser,
+  marker,
+  uniqueBarcode,
+} from "./helpers";
 
 // v0.2.0 acceptance: catalog management. Verified community entries are
 // locked for regular users (flag instead); an owner can fix their own
 // unverified entry from the item page; a superuser can fix any entry —
 // verified included — from the moderation panel.
-
-const ADMIN_EMAIL = "e2e-admin@example.com";
-const ADMIN_PASSWORD = "correct-horse-battery";
-
-interface UserCast {
-  email: string;
-  password: string;
-  accessToken: string;
-}
-
-async function ensureAdmin(request: APIRequestContext): Promise<string> {
-  await request.post("/api/v1/auth/register", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  expect(login.ok()).toBeTruthy();
-  return ((await login.json()) as { access_token: string }).access_token;
-}
-
-async function inviteUser(request: APIRequestContext): Promise<UserCast> {
-  const adminToken = await ensureAdmin(request);
-  const workspaces = await request.get("/api/v1/workspaces", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  const personal = (
-    (await workspaces.json()) as { id: string; is_personal: boolean }[]
-  ).find((w) => w.is_personal);
-  const invite = await request.post("/api/v1/invites", {
-    headers: { Authorization: `Bearer ${adminToken}` },
-    data: { workspace_id: personal!.id, role: "member" },
-  });
-  expect(invite.ok()).toBeTruthy();
-  const token = ((await invite.json()) as { token: string }).token;
-
-  const email = `e2e-catalog-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}@example.com`;
-  const password = "puzzle-times-two";
-  const registered = await request.post("/api/v1/auth/register", {
-    data: { email, password, invite_token: token },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email, password },
-  });
-  expect(login.ok()).toBeTruthy();
-  return {
-    email,
-    password,
-    accessToken: ((await login.json()) as { access_token: string }).access_token,
-  };
-}
 
 async function loginViaUi(page: Page, user: {
   email: string;
@@ -73,14 +27,6 @@ async function loginViaUi(page: Page, user: {
   await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-}
-
-function uniqueBarcode(): string {
-  return `4${Date.now()}${Math.random().toString(10).slice(2, 6)}`;
-}
-
-function marker(prefix: string): string {
-  return `${prefix} ${Math.random().toString(36).slice(2, 7)}`;
 }
 
 interface AddedItem {
@@ -113,7 +59,7 @@ test.describe("v0.2.0 catalog management", () => {
     page,
     request,
   }) => {
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "catalog-management");
     const adminToken = await ensureAdmin(request);
     const title = marker("Bastion");
     const { itemId, puzzleId } = await addItem(
@@ -147,7 +93,7 @@ test.describe("v0.2.0 catalog management", () => {
   }) => {
     // A regular owner, not the admin: items land in the invited user's own
     // workspace, keeping the shared admin workspace pristine for later specs.
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "catalog-management");
     const title = marker("Teahouse");
     const { itemId } = await addItem(
       request,
@@ -178,7 +124,7 @@ test.describe("v0.2.0 catalog management", () => {
     page,
     request,
   }) => {
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "catalog-management");
     const adminToken = await ensureAdmin(request);
     const title = marker("Cabin");
     const { puzzleId } = await addItem(
@@ -262,7 +208,7 @@ test.describe("v0.2.0 catalog management", () => {
     // v0.11.0: catalog management defaults to the unverified triage queue
     // with paging; verifying happens right in the row, and expanding an
     // entry lists the collections that reference it.
-    const user = await inviteUser(request);
+    const user = await inviteUser(request, "catalog-management");
     const title = marker("Gondola");
     await addItem(request, user.accessToken, title, uniqueBarcode());
 
