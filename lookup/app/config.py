@@ -11,8 +11,9 @@ class Settings(BaseSettings):
     # SQLite file inside the mounted volume. 5.7M rows is comfortably small
     # for SQLite; the write pattern (imports + cache inserts) is single-writer.
     db_path: str = "/data/lookup.db"
-    # UPCitemdb free tier (100 lookups/day). Empty key = upstream disabled;
-    # the sidecar then serves corpus hits only.
+    # UPCitemdb: always in the upstream chain — it runs keyless on the free
+    # EXPLORER tier (~100 lookups/day). A key only upgrades the quota to a
+    # paid DEV/PRO plan.
     upcitemdb_key: str = ""
     # ean-db.com product API: JWT bearer, 250 free lookups per account.
     # Unlike UPCitemdb there is no keyless tier — empty key = not in the chain.

@@ -284,14 +284,6 @@ async def test_invalid_status_rejected(api, solo):
     assert response.status_code == 422
 
 
-async def test_tags_listing(api, solo):
-    marker = f"tag-{uuid.uuid4().hex[:6]}"
-    await add_item(api, solo["tokens"], puzzle=_puzzle(marker), tags=[marker])
-    response = await api.get("/api/v1/collection/tags", headers=bearer(solo["tokens"]))
-    assert response.status_code == 200
-    assert marker in [t["name"] for t in response.json()]
-
-
 async def test_workspace_scoping_isolation(api, admin, solo):
     """Another user never sees, edits, or deletes solo's items."""
     other = await invited_user(api, admin, "isohelper", PASSWORD)
@@ -392,8 +384,10 @@ async def test_tags_reuse_case_insensitively(api, solo):
     # The existing tag is reused and keeps its original casing.
     assert second["tags"] == [f"Season {marker}".title()]
 
-    tags = await api.get("/api/v1/collection/tags", headers=bearer(solo["tokens"]))
-    names = [t["name"] for t in tags.json()]
+    suggestions = await api.get(
+        "/api/v1/collection/suggestions", headers=bearer(solo["tokens"])
+    )
+    names = suggestions.json()["tags"]
     assert len([n for n in names if n.lower() == lower]) == 1
 
 

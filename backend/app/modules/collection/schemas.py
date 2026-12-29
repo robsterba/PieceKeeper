@@ -106,13 +106,6 @@ class SuggestionsOut(BaseModel):
     borrowers: list[str] = []
 
 
-class TagOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: uuid.UUID
-    name: str
-
-
 class DuplicateOut(BaseModel):
     """One collection item the add-form guard matched (v0.22): enough to say
     "you already have this" and link to it, no more. Pack fields (v0.23) let

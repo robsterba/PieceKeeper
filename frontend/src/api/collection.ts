@@ -6,7 +6,6 @@ export type CollectionItemOut = components["schemas"]["CollectionItemOut"];
 export type CollectionListOut = components["schemas"]["CollectionListOut"];
 export type ItemCreate = components["schemas"]["ItemCreate"];
 export type ItemUpdate = components["schemas"]["ItemUpdate"];
-export type TagOut = components["schemas"]["TagOut"];
 export type CompletionCreate = components["schemas"]["CompletionCreate"];
 export type CompletionOut = components["schemas"]["CompletionOut"];
 export type StatsSummaryOut = components["schemas"]["StatsSummaryOut"];
@@ -127,10 +126,6 @@ export async function setRating(id: string, rating: number | null): Promise<numb
 
 export async function deleteItem(id: string): Promise<void> {
   await apiJson<void>(`/api/v1/collection/items/${id}`, { method: "DELETE" });
-}
-
-export async function listTags(): Promise<TagOut[]> {
-  return apiJson<TagOut[]>("/api/v1/collection/tags");
 }
 
 /** Free-text vocabulary used before (v0.17 datalists). */

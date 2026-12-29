@@ -50,7 +50,7 @@ is not a backup. Copy `./backups` somewhere else regularly, e.g. from another
 machine or a scheduled job on the host:
 
 ```bash
-rsync -a --remove-source-sentinel user@server:docker/piecekeeper/backups/ /mnt/backup/piecekeeper/
+rsync -a user@server:docker/piecekeeper/backups/ /mnt/backup/piecekeeper/
 ```
 
 Keep the host `backups/` directory private (`chmod 700 backups`): the dump

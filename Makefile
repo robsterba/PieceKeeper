@@ -61,7 +61,7 @@ e2e:
 	MSP_FIXTURE_ENABLED=true \
 	MSP_BASE_URL=http://api:8000/msp-fixture \
 	docker compose --profile lookup up -d --build --wait
-	cd e2e && npm install && npx playwright install chromium && npx playwright test
+	cd e2e && npm ci && npx playwright install chromium && npx playwright test
 
 # Cloud parity (plan §11/§12 Phase 5): boots the SAME image under the cloud
 # compose file — external-style DB, S3-compatible storage (SeaweedFS), open

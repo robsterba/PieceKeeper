@@ -8,8 +8,21 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from app.core.config import get_settings
 from app.core.db import Base
-from app.modules.auth import models as auth_models  # noqa: F401
-from app.modules.workspace import models as workspace_models  # noqa: F401
+
+# Every module's models must register on Base.metadata before target_metadata
+# is captured below — hand-written migrations don't need it, but
+# `alembic revision --autogenerate` diffs against this metadata and would
+# otherwise emit DROP TABLE for any module missing from this list.
+from app.modules.auth import models as _auth_models  # noqa: F401
+from app.modules.catalog import models as _catalog_models  # noqa: F401
+from app.modules.collection import models as _collection_models  # noqa: F401
+from app.modules.completions import models as _completions_models  # noqa: F401
+from app.modules.feedback import models as _feedback_models  # noqa: F401
+from app.modules.msp import models as _msp_models  # noqa: F401
+from app.modules.recommendations import models as _recommendations_models  # noqa: F401
+from app.modules.sharing import models as _sharing_models  # noqa: F401
+from app.modules.timers import models as _timers_models  # noqa: F401
+from app.modules.workspace import models as _workspace_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

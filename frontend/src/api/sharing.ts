@@ -3,8 +3,6 @@ import { apiJson } from "./client";
 
 export type ShareOut = components["schemas"]["ShareOut"];
 export type SharedPayloadOut = components["schemas"]["SharedPayloadOut"];
-export type SharedItemOut = components["schemas"]["SharedItemOut"];
-export type StatsSummaryOut = components["schemas"]["StatsSummaryOut"];
 
 export type ShareKind = "collection" | "stats";
 

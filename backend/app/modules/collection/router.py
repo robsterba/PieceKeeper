@@ -37,7 +37,6 @@ from app.modules.collection.schemas import (
     RatingOut,
     RatingUpdate,
     SuggestionsOut,
-    TagOut,
 )
 from app.modules.completions import service as completions_service
 from app.modules.completions.schemas import MemberCompletionOut
@@ -315,18 +314,6 @@ async def set_item_rating(
     except service.ItemNotFound:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found") from None
     return RatingOut(rating=rating)
-
-
-@router.get(
-    "/tags",
-    response_model=list[TagOut],
-    summary="List all tags in the current user's workspaces",
-)
-async def list_tags(
-    user: User = Depends(current_user),
-    session: AsyncSession = Depends(get_session),
-) -> list[TagOut]:
-    return [TagOut.model_validate(tag) for tag in await service.list_tags(session, user.id)]
 
 
 @router.get(
