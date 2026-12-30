@@ -30,6 +30,7 @@ from app.modules.catalog.schemas import (
     PuzzleCorrectIn,
     PuzzleOut,
     PuzzleSearchOut,
+    PuzzleStatsOut,
 )
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -50,6 +51,9 @@ async def search_puzzles(
     q: str | None = None,
     barcode: str | None = None,
     verified: bool | None = None,
+    source: str | None = Query(
+        None, description="Filter by provenance: user, provider, myspeedpuzzling"
+    ),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     user: User = Depends(current_user),
@@ -71,6 +75,10 @@ async def search_puzzles(
     # total answers "how many are left" without fetching every row.
     if verified is not None:
         conditions.append(Puzzle.verified == verified)
+    # v1.1 catalog browse: provenance filter (user entries vs provider-
+    # enriched vs imported) — the shared catalog's growth story at a glance.
+    if source is not None:
+        conditions.append(Puzzle.source == source)
     count_stmt = select(func.count()).select_from(Puzzle)
     page_stmt = select(Puzzle)
     if conditions:
@@ -146,6 +154,52 @@ async def puzzle_collections(
         )
         for row in rows
     ]
+
+
+@router.get(
+    "/puzzles/{puzzle_id}/stats",
+    response_model=PuzzleStatsOut,
+    summary="App-wide counts for one catalog entry: collections holding it, "
+    "items, completions, and distinct solvers",
+)
+async def puzzle_stats(
+    puzzle_id: uuid.UUID,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> PuzzleStatsOut:
+    """v1.1 community catalog browse: aggregate facts for every member —
+    how many collections hold the entry and how many members have completed
+    it app-wide. Counts only; who and how fast stays private (the
+    per-workspace usage list above is the superuser surface)."""
+    from app.modules.collection.models import CollectionItem
+    from app.modules.completions.models import Completion
+
+    puzzle = await service.get_puzzle(session, puzzle_id)
+    if puzzle is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Puzzle not found")
+
+    items_stmt = select(
+        func.count(CollectionItem.id),
+        func.count(func.distinct(CollectionItem.workspace_id)),
+    ).where(CollectionItem.puzzle_id == puzzle_id)
+    item_count, collection_count = (await session.execute(items_stmt)).one()
+
+    completions_stmt = (
+        select(
+            func.count(Completion.id),
+            func.count(func.distinct(Completion.user_id)),
+        )
+        .join(CollectionItem, Completion.item_id == CollectionItem.id)
+        .where(CollectionItem.puzzle_id == puzzle_id)
+    )
+    completion_count, solver_count = (await session.execute(completions_stmt)).one()
+
+    return PuzzleStatsOut(
+        collections=collection_count,
+        items=item_count,
+        completions=completion_count,
+        solvers=solver_count,
+    )
 
 
 @router.get(

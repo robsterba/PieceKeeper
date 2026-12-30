@@ -5,10 +5,16 @@ import { resizeImageFile } from "./photos";
 export type LookupOut = components["schemas"]["LookupOut"];
 export type PuzzleOut = components["schemas"]["PuzzleOut"];
 export type PuzzleSearchOut = components["schemas"]["PuzzleSearchOut"];
+export type PuzzleStatsOut = components["schemas"]["PuzzleStatsOut"];
 export type PuzzleCollectionOut = components["schemas"]["PuzzleCollectionOut"];
 export type PuzzleCorrectIn = components["schemas"]["PuzzleCorrectIn"];
 export type FlagListOut = components["schemas"]["FlagListOut"];
 export type DuplicateGroupOut = components["schemas"]["DuplicateGroupOut"];
+
+/** Catalog entry provenance (v1.1 browse filter): contributed by a member,
+ * enriched from a store provider, or imported from MySpeedPuzzling. */
+export const PUZZLE_SOURCES = ["user", "provider", "myspeedpuzzling"] as const;
+export type PuzzleSource = (typeof PUZZLE_SOURCES)[number];
 
 /** Scan pipeline step 2 (plan §6): resolve a barcode against the catalog. */
 export async function lookupBarcode(barcode: string): Promise<LookupOut> {
@@ -18,17 +24,37 @@ export async function lookupBarcode(barcode: string): Promise<LookupOut> {
 
 /** Catalog browse/search (v0.11.0 admin management): paginated with a
  * total under the current filter; `verified: false` is the triage queue,
- * null means both. An empty query lists the most recent entries. */
+ * null means both. An empty query lists the most recent entries.
+ * v1.1 community browse adds `source` (user/provider/myspeedpuzzling). */
 export async function searchPuzzles(
   q?: string,
-  options?: { limit?: number; offset?: number; verified?: boolean },
+  options?: {
+    limit?: number;
+    offset?: number;
+    verified?: boolean;
+    source?: PuzzleSource;
+  },
 ): Promise<PuzzleSearchOut> {
   const params = new URLSearchParams({ limit: String(options?.limit ?? 50) });
   if (options?.offset) params.set("offset", String(options.offset));
   if (options?.verified !== undefined)
     params.set("verified", String(options.verified));
+  if (options?.source) params.set("source", options.source);
   if (q?.trim()) params.set("q", q.trim());
   return apiJson<PuzzleSearchOut>(`/api/v1/catalog/puzzles?${params}`);
+}
+
+/** One catalog entry by id (v1.1 community catalog browse detail). */
+export async function getPuzzle(puzzleId: string): Promise<PuzzleOut> {
+  return apiJson<PuzzleOut>(`/api/v1/catalog/puzzles/${puzzleId}`);
+}
+
+/** App-wide usage counts for one catalog entry (v1.1 community browse):
+ * how many collections hold it and how many members have solved it.
+ * Counts only — member identities and times stay private (the
+ * per-workspace usage list is the superuser surface). */
+export async function fetchPuzzleStats(puzzleId: string): Promise<PuzzleStatsOut> {
+  return apiJson<PuzzleStatsOut>(`/api/v1/catalog/puzzles/${puzzleId}/stats`);
 }
 
 /** Pack members for a barcode (v0.23): the sibling catalog rows sharing a

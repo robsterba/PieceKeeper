@@ -67,6 +67,20 @@ class PuzzleSearchOut(BaseModel):
     total: int
 
 
+class PuzzleStatsOut(BaseModel):
+    """App-wide aggregate facts about one catalog entry — counts only.
+
+    Every authenticated member can read these (the catalog is shared
+    infrastructure), but member identities and times stay private: the
+    per-workspace usage list remains superuser-only.
+    """
+
+    collections: int
+    items: int
+    completions: int
+    solvers: int
+
+
 class PuzzleCollectionOut(BaseModel):
     """Which collections (workspaces) hold items for one catalog entry —
     superuser catalog management (v0.11.0)."""

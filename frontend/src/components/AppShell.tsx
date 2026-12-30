@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { FeedbackDialog } from "./FeedbackDialog";
 import {
+  BookOpenIcon,
   CompassIcon,
   GaugeIcon,
   GearIcon,
@@ -37,6 +38,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link to="/" className="nav-link" aria-label="Collection">
                 <PuzzleIcon />
                 <span className="nav-text">Collection</span>
+              </Link>
+              {/* v1.1: the shared catalog browse — every scanned puzzle,
+                  member-facing, between your shelf and what to build next. */}
+              <Link to="/catalog" className="nav-link" aria-label="Catalog">
+                <BookOpenIcon />
+                <span className="nav-text">Catalog</span>
               </Link>
               <Link to="/discover" className="nav-link" aria-label="Discover">
                 <CompassIcon />

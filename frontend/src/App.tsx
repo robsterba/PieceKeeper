@@ -4,6 +4,8 @@ import { useAuth } from "./auth/AuthContext";
 import { AppShell } from "./components/AppShell";
 import { AddItemPage } from "./pages/AddItemPage";
 import { AdminPage } from "./pages/AdminPage";
+import { CatalogDetailPage } from "./pages/CatalogDetailPage";
+import { CatalogPage } from "./pages/CatalogPage";
 import { CollectionPage } from "./pages/CollectionPage";
 import { InviteLandingPage } from "./pages/InviteLandingPage";
 import { ItemDetailPage } from "./pages/ItemDetailPage";
@@ -99,6 +101,25 @@ export default function App() {
           element={
             <Protected>
               <RecommendationsPage />
+            </Protected>
+          }
+        />
+        {/* v1.1 community catalog browse: the shared entry list and the
+            per-entry detail page (stats for every member; moderation
+            affordances rendered only for superusers). */}
+        <Route
+          path="/catalog"
+          element={
+            <Protected>
+              <CatalogPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="/catalog/:id"
+          element={
+            <Protected>
+              <CatalogDetailPage />
             </Protected>
           }
         />
