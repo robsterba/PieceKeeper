@@ -4,6 +4,37 @@ Notable, user-facing changes per release. The `VERSION` file and the git
 tags are the source of truth; CI publishes each main-branch build to
 `ghcr.io` tagged `v<version>`.
 
+## 1.1.0 — the community catalog, and an admin suite to match
+
+The puzzle table was always a global shared catalog; now it is visible as
+itself, and the instance owner can finally see and run the whole instance.
+The privacy line throughout: admin reporting shows counts, never which
+member did what; identity data stays superuser-only.
+
+- Community catalog browse: a new Catalog page (nav between Collection
+  and Discover) lists the shared entries with box images and verification
+  state, filterable by provenance (user, provider, import); the entry
+  detail page shows app-wide usage stats — collections holding it, items,
+  completions, distinct solvers — and superusers get a one-tap verify in
+  place
+- Admin overview: instance-wide aggregates in one card — catalog size
+  with verified split, open moderation flags, accounts with active split,
+  workspaces, items, completions with a 30-day window, live share links,
+  plus top-10 lists of the most completed and most owned entries
+- Account management: email search, a per-account drill-down (workspace
+  memberships with roles, item and completion counts),
+  deactivate/reactivate (deactivation kills every live session at once),
+  admin-set password resets, and display-name fixes. Emails are never
+  rewritten — the address is the login identity; a wrong one means
+  deactivate and re-register. The guards keep the instance sane: the last
+  superuser cannot be demoted or deactivated, and nobody deactivates
+  themselves
+- Shares admin: every public share link in one list — whose workspace it
+  exposes, its kind, its owner — with an owner-independent revoke, so a
+  public surface is always the instance owner's call
+- E2E grew three admin specs (overview, accounts, shares) and one catalog
+  spec; 152 tests pass on desktop and 375px mobile against a fresh stack
+
 ## 1.0.0 — first stable release
 
 The 1.0 line: the feature set is complete, the flows are covered by the

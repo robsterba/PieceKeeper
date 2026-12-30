@@ -5,10 +5,12 @@ the collection, log completions (timed or not), time solves with a
 server-authoritative clock, dig into speed and competition stats, and share a
 community puzzle catalog.
 
-**Current release: v1.0.0** — the first stable release. The feature set is
-complete, the flows are covered by the e2e suite, and the API contract is
-frozen: breaking API changes now require a major version bump. The release
-history lives in [CHANGELOG.md](CHANGELOG.md).
+**Current release: v1.1.0** — the community catalog is browsable as itself
+(one page for the shared entries, with per-entry app-wide stats), and the
+admin area grew an instance overview, full account management, and a kill
+switch for every public share link. The API contract is frozen: breaking
+API changes now require a major version bump. The release history lives in
+[CHANGELOG.md](CHANGELOG.md).
 
 - Changelog: [CHANGELOG.md](./CHANGELOG.md)
 - Original build plan: [docs/build-plan.md](./docs/build-plan.md)
@@ -61,6 +63,10 @@ history lives in [CHANGELOG.md](CHANGELOG.md).
 **Community catalog and scanning**
 - Scan a barcode (phone camera) to add a puzzle; lookup resolves
   catalog → community → async providers
+- Catalog browse (/catalog): the community's shared entries as one page,
+  filterable by provenance, with per-entry app-wide stats — collections
+  holding it, items, completions, distinct solvers (counts only, never
+  who) — and a one-tap verify for superusers
 - Lookup sidecar (opt-in, compose profile `lookup`): an offline barcode
   corpus (UhttBarcodeReference import) plus optional UPCitemdb/EAN-DB
   upstreams, a MySpeedPuzzling catalog upstream (documented API, exact
@@ -70,10 +76,14 @@ history lives in [CHANGELOG.md](CHANGELOG.md).
   enrich into unverified community entries automatically
 - Scan-to-verify: puzzlers converge on one verified catalog entry;
   unverified entries can be corrected by anyone, verified ones by flagging
-- Admin area (/admin): moderation (flag queue, duplicate merges, catalog
-  editing with an unverified-first triage queue, paging, in-place verify, and
-  per-entry collection usage), feedback review, and account management with
-  admin flagging
+- Admin area (/admin): an instance overview (catalog, accounts, activity
+  aggregates and top-10 lists — counts only, never who), moderation (flag
+  queue, duplicate merges, catalog editing with an unverified-first triage
+  queue, paging, in-place verify, and per-entry collection usage), feedback
+  review, account management (email search, membership and activity
+  drill-down, deactivate/reactivate with sessions revoked at once,
+  admin-set password resets, display-name fixes), and a shares card that
+  lists every public link with an owner-independent revoke
 - Admin integrations card: a live view of the lookup pipeline — provider
   configuration, sidecar reachability and corpus size, worker heartbeat and
   queue backlog, cached enrichment activity — plus a per-provider live
