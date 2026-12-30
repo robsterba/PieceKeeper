@@ -1,6 +1,259 @@
 {
   "components": {
     "schemas": {
+      "AdminOverviewOut": {
+        "description": "The read-only dashboard behind the admin Overview card: how the\ninstance is doing, not who is doing what.",
+        "properties": {
+          "accounts": {
+            "title": "Accounts",
+            "type": "integer"
+          },
+          "accounts_active": {
+            "title": "Accounts Active",
+            "type": "integer"
+          },
+          "active_shares": {
+            "title": "Active Shares",
+            "type": "integer"
+          },
+          "completions": {
+            "title": "Completions",
+            "type": "integer"
+          },
+          "completions_last_30_days": {
+            "title": "Completions Last 30 Days",
+            "type": "integer"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "open_flags": {
+            "title": "Open Flags",
+            "type": "integer"
+          },
+          "puzzles": {
+            "title": "Puzzles",
+            "type": "integer"
+          },
+          "puzzles_unverified": {
+            "title": "Puzzles Unverified",
+            "type": "integer"
+          },
+          "puzzles_verified": {
+            "title": "Puzzles Verified",
+            "type": "integer"
+          },
+          "top_completed": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewTopPuzzle"
+            },
+            "title": "Top Completed",
+            "type": "array"
+          },
+          "top_owned": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewTopPuzzle"
+            },
+            "title": "Top Owned",
+            "type": "array"
+          },
+          "workspaces": {
+            "title": "Workspaces",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "puzzles",
+          "puzzles_verified",
+          "puzzles_unverified",
+          "open_flags",
+          "accounts",
+          "accounts_active",
+          "workspaces",
+          "items",
+          "completions",
+          "completions_last_30_days",
+          "active_shares",
+          "top_completed",
+          "top_owned"
+        ],
+        "title": "AdminOverviewOut",
+        "type": "object"
+      },
+      "AdminPasswordResetIn": {
+        "description": "Admin-set password. Length matches the registration rule\n(MIN_PASSWORD_LENGTH in the auth manager); hashing goes through the\nsame user manager, and the reset revokes the account's sessions.",
+        "properties": {
+          "password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "AdminPasswordResetIn",
+        "type": "object"
+      },
+      "AdminShareOut": {
+        "description": "One share link as the admin sees it: what it exposes, whose it is,\nand whether it is still live. Owner email is None for links whose\ncreator account was deleted (created_by is SET NULL).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "owner_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Email"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          },
+          "workspace_name": {
+            "title": "Workspace Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "workspace_id",
+          "workspace_name",
+          "owner_email",
+          "created_at",
+          "revoked_at"
+        ],
+        "title": "AdminShareOut",
+        "type": "object"
+      },
+      "AdminUserDetail": {
+        "description": "The accounts drill-down: identity plus memberships and aggregate\nactivity \u2014 counts only, no items or completions of other members.",
+        "properties": {
+          "completions": {
+            "title": "Completions",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_superuser": {
+            "title": "Is Superuser",
+            "type": "boolean"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "memberships": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUserMembership"
+            },
+            "title": "Memberships",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "is_superuser",
+          "is_active",
+          "created_at",
+          "memberships",
+          "items",
+          "completions"
+        ],
+        "title": "AdminUserDetail",
+        "type": "object"
+      },
+      "AdminUserMembership": {
+        "description": "One workspace the account belongs to, with its role.",
+        "properties": {
+          "is_personal": {
+            "title": "Is Personal",
+            "type": "boolean"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          },
+          "workspace_name": {
+            "title": "Workspace Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "workspace_name",
+          "role",
+          "is_personal"
+        ],
+        "title": "AdminUserMembership",
+        "type": "object"
+      },
       "AdminUserOut": {
         "description": "What the accounts list shows: identity plus the admin flag.",
         "properties": {
@@ -49,15 +302,43 @@
         "type": "object"
       },
       "AdminUserUpdate": {
+        "description": "v1.1 accounts: every field optional \u2014 only what is sent changes.\nThe superuser flag keeps its guards (self-modification, last superuser);\ndeactivation shares them: nobody deactivates themselves or the last\nadmin, and a deactivated account's sessions die with it.",
         "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
           "is_superuser": {
-            "title": "Is Superuser",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Superuser"
           }
         },
-        "required": [
-          "is_superuser"
-        ],
         "title": "AdminUserUpdate",
         "type": "object"
       },
@@ -1839,6 +2120,41 @@
         "title": "NarrativeOut",
         "type": "object"
       },
+      "OverviewTopPuzzle": {
+        "description": "One row of the \"most completed / most owned\" lists: the catalog\nentry plus its count. No member identities \u2014 the privacy line is\ncounts, never who.",
+        "properties": {
+          "brand": {
+            "title": "Brand",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "piece_count": {
+            "title": "Piece Count",
+            "type": "integer"
+          },
+          "puzzle_id": {
+            "format": "uuid",
+            "title": "Puzzle Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "puzzle_id",
+          "brand",
+          "title",
+          "piece_count",
+          "count"
+        ],
+        "title": "OverviewTopPuzzle",
+        "type": "object"
+      },
       "PackAddIn": {
         "description": "Add a whole multi-puzzle package (v0.23): one catalog row per member,\none collection item per member \u2014 every puzzle then lives its own\nlifecycle (status, solves, loans, shelf).",
         "properties": {
@@ -2553,6 +2869,35 @@
           "total"
         ],
         "title": "PuzzleSearchOut",
+        "type": "object"
+      },
+      "PuzzleStatsOut": {
+        "description": "App-wide aggregate facts about one catalog entry \u2014 counts only.\n\nEvery authenticated member can read these (the catalog is shared\ninfrastructure), but member identities and times stay private: the\nper-workspace usage list remains superuser-only.",
+        "properties": {
+          "collections": {
+            "title": "Collections",
+            "type": "integer"
+          },
+          "completions": {
+            "title": "Completions",
+            "type": "integer"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "solvers": {
+            "title": "Solvers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collections",
+          "items",
+          "completions",
+          "solvers"
+        ],
+        "title": "PuzzleStatsOut",
         "type": "object"
       },
       "RatingOut": {
@@ -4086,9 +4431,135 @@
         ]
       }
     },
+    "/api/v1/admin/overview": {
+      "get": {
+        "description": "The admin Overview card (v1.1): counts only \u2014 how the instance is\ndoing, never who is doing what.",
+        "operationId": "get_overview_api_v1_admin_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Instance-wide aggregates: catalog, accounts, activity, top puzzles (superuser)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/shares": {
+      "get": {
+        "operationId": "list_shares_api_v1_admin_shares_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminShareOut"
+                  },
+                  "title": "Response List Shares Api V1 Admin Shares Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Every share link with owner and workspace, live ones first (superuser)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/shares/{share_id}": {
+      "delete": {
+        "description": "Idempotent: an already-revoked link stays revoked.",
+        "operationId": "revoke_share_api_v1_admin_shares__share_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Share Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminShareOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Revoke any share link \u2014 the public-surface kill switch (superuser)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "operationId": "list_users_api_v1_admin_users_get",
+        "parameters": [
+          {
+            "description": "Email substring filter",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Email substring filter",
+              "title": "Q"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4103,6 +4574,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -4110,13 +4591,59 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "List every account (superuser)",
+        "summary": "List accounts, optionally narrowed by email substring (superuser)",
         "tags": [
           "admin"
         ]
       }
     },
     "/api/v1/admin/users/{user_id}": {
+      "get": {
+        "operationId": "get_user_api_v1_admin_users__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "One account: memberships with roles and aggregate activity counts (superuser)",
+        "tags": [
+          "admin"
+        ]
+      },
       "patch": {
         "operationId": "update_user_api_v1_admin_users__user_id__patch",
         "parameters": [
@@ -4168,7 +4695,66 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Promote or demote an account (superuser)",
+        "summary": "Promote/demote, deactivate/reactivate, or fix a display name (superuser)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{user_id}/reset-password": {
+      "post": {
+        "description": "Admin-set reset (v1.1): hashing goes through the same user manager\nas self-service changes, and every live session is revoked so the old\npassword stops working immediately, not at the next token expiry.",
+        "operationId": "reset_password_api_v1_admin_users__user_id__reset_password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPasswordResetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set a new password for an account and kill its sessions (superuser)",
         "tags": [
           "admin"
         ]
@@ -4556,6 +5142,24 @@
                 }
               ],
               "title": "Verified"
+            }
+          },
+          {
+            "description": "Filter by provenance: user, provider, myspeedpuzzling",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by provenance: user, provider, myspeedpuzzling",
+              "title": "Source"
             }
           },
           {
@@ -5040,6 +5644,55 @@
           }
         ],
         "summary": "Mirror the entry's external image URL into local storage",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/puzzles/{puzzle_id}/stats": {
+      "get": {
+        "description": "v1.1 community catalog browse: aggregate facts for every member \u2014\nhow many collections hold the entry and how many members have completed\nit app-wide. Counts only; who and how fast stays private (the\nper-workspace usage list above is the superuser surface).",
+        "operationId": "puzzle_stats_api_v1_catalog_puzzles__puzzle_id__stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "puzzle_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Puzzle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuzzleStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "App-wide counts for one catalog entry: collections holding it, items, completions, and distinct solvers",
         "tags": [
           "catalog"
         ]

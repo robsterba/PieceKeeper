@@ -48,6 +48,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Instance-wide aggregates: catalog, accounts, activity, top puzzles (superuser)
+         * @description The admin Overview card (v1.1): counts only — how the instance is
+         *     doing, never who is doing what.
+         */
+        get: operations["get_overview_api_v1_admin_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every share link with owner and workspace, live ones first (superuser) */
+        get: operations["list_shares_api_v1_admin_shares_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/shares/{share_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke any share link — the public-surface kill switch (superuser)
+         * @description Idempotent: an already-revoked link stays revoked.
+         */
+        delete: operations["revoke_share_api_v1_admin_shares__share_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -55,7 +113,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List every account (superuser) */
+        /** List accounts, optionally narrowed by email substring (superuser) */
         get: operations["list_users_api_v1_admin_users_get"];
         put?: never;
         post?: never;
@@ -72,14 +130,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** One account: memberships with roles and aggregate activity counts (superuser) */
+        get: operations["get_user_api_v1_admin_users__user_id__get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Promote or demote an account (superuser) */
+        /** Promote/demote, deactivate/reactivate, or fix a display name (superuser) */
         patch: operations["update_user_api_v1_admin_users__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new password for an account and kill its sessions (superuser)
+         * @description Admin-set reset (v1.1): hashing goes through the same user manager
+         *     as self-service changes, and every live session is revoked so the old
+         *     password stops working immediately, not at the next token expiry.
+         */
+        post: operations["reset_password_api_v1_admin_users__user_id__reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/auth/login": {
@@ -379,6 +460,29 @@ export interface paths {
          *     docstring records why the correction rights model does not apply).
          */
         post: operations["mirror_puzzle_image_api_v1_catalog_puzzles__puzzle_id__mirror_image_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/puzzles/{puzzle_id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * App-wide counts for one catalog entry: collections holding it, items, completions, and distinct solvers
+         * @description v1.1 community catalog browse: aggregate facts for every member —
+         *     how many collections hold the entry and how many members have completed
+         *     it app-wide. Counts only; who and how fast stays private (the
+         *     per-workspace usage list above is the superuser surface).
+         */
+        get: operations["puzzle_stats_api_v1_catalog_puzzles__puzzle_id__stats_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1180,6 +1284,128 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AdminOverviewOut
+         * @description The read-only dashboard behind the admin Overview card: how the
+         *     instance is doing, not who is doing what.
+         */
+        AdminOverviewOut: {
+            /** Accounts */
+            accounts: number;
+            /** Accounts Active */
+            accounts_active: number;
+            /** Active Shares */
+            active_shares: number;
+            /** Completions */
+            completions: number;
+            /** Completions Last 30 Days */
+            completions_last_30_days: number;
+            /** Items */
+            items: number;
+            /** Open Flags */
+            open_flags: number;
+            /** Puzzles */
+            puzzles: number;
+            /** Puzzles Unverified */
+            puzzles_unverified: number;
+            /** Puzzles Verified */
+            puzzles_verified: number;
+            /** Top Completed */
+            top_completed: components["schemas"]["OverviewTopPuzzle"][];
+            /** Top Owned */
+            top_owned: components["schemas"]["OverviewTopPuzzle"][];
+            /** Workspaces */
+            workspaces: number;
+        };
+        /**
+         * AdminPasswordResetIn
+         * @description Admin-set password. Length matches the registration rule
+         *     (MIN_PASSWORD_LENGTH in the auth manager); hashing goes through the
+         *     same user manager, and the reset revokes the account's sessions.
+         */
+        AdminPasswordResetIn: {
+            /** Password */
+            password: string;
+        };
+        /**
+         * AdminShareOut
+         * @description One share link as the admin sees it: what it exposes, whose it is,
+         *     and whether it is still live. Owner email is None for links whose
+         *     creator account was deleted (created_by is SET NULL).
+         */
+        AdminShareOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Owner Email */
+            owner_email: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+        };
+        /**
+         * AdminUserDetail
+         * @description The accounts drill-down: identity plus memberships and aggregate
+         *     activity — counts only, no items or completions of other members.
+         */
+        AdminUserDetail: {
+            /** Completions */
+            completions: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display Name */
+            display_name?: string | null;
+            /** Email */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Is Superuser */
+            is_superuser: boolean;
+            /** Items */
+            items: number;
+            /** Memberships */
+            memberships: components["schemas"]["AdminUserMembership"][];
+        };
+        /**
+         * AdminUserMembership
+         * @description One workspace the account belongs to, with its role.
+         */
+        AdminUserMembership: {
+            /** Is Personal */
+            is_personal: boolean;
+            /** Role */
+            role: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+        };
+        /**
          * AdminUserOut
          * @description What the accounts list shows: identity plus the admin flag.
          */
@@ -1203,10 +1429,20 @@ export interface components {
             /** Is Superuser */
             is_superuser: boolean;
         };
-        /** AdminUserUpdate */
+        /**
+         * AdminUserUpdate
+         * @description v1.1 accounts: every field optional — only what is sent changes.
+         *     The superuser flag keeps its guards (self-modification, last superuser);
+         *     deactivation shares them: nobody deactivates themselves or the last
+         *     admin, and a deactivated account's sessions die with it.
+         */
         AdminUserUpdate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
             /** Is Superuser */
-            is_superuser: boolean;
+            is_superuser?: boolean | null;
         };
         /** Body_import_collection_csv_api_v1_collection_import_csv_post */
         Body_import_collection_csv_api_v1_collection_import_csv_post: {
@@ -1952,6 +2188,27 @@ export interface components {
             text: string;
         };
         /**
+         * OverviewTopPuzzle
+         * @description One row of the "most completed / most owned" lists: the catalog
+         *     entry plus its count. No member identities — the privacy line is
+         *     counts, never who.
+         */
+        OverviewTopPuzzle: {
+            /** Brand */
+            brand: string;
+            /** Count */
+            count: number;
+            /** Piece Count */
+            piece_count: number;
+            /**
+             * Puzzle Id
+             * Format: uuid
+             */
+            puzzle_id: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * PackAddIn
          * @description Add a whole multi-puzzle package (v0.23): one catalog row per member,
          *     one collection item per member — every puzzle then lives its own
@@ -2186,6 +2443,24 @@ export interface components {
             items: components["schemas"]["PuzzleOut"][];
             /** Total */
             total: number;
+        };
+        /**
+         * PuzzleStatsOut
+         * @description App-wide aggregate facts about one catalog entry — counts only.
+         *
+         *     Every authenticated member can read these (the catalog is shared
+         *     infrastructure), but member identities and times stay private: the
+         *     per-workspace usage list remains superuser-only.
+         */
+        PuzzleStatsOut: {
+            /** Collections */
+            collections: number;
+            /** Completions */
+            completions: number;
+            /** Items */
+            items: number;
+            /** Solvers */
+            solvers: number;
         };
         /** RatingOut */
         RatingOut: {
@@ -2877,7 +3152,7 @@ export interface operations {
             };
         };
     };
-    list_users_api_v1_admin_users_get: {
+    get_overview_api_v1_admin_overview_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2892,7 +3167,121 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["AdminOverviewOut"];
+                };
+            };
+        };
+    };
+    list_shares_api_v1_admin_shares_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminShareOut"][];
+                };
+            };
+        };
+    };
+    revoke_share_api_v1_admin_shares__share_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                share_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminShareOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_api_v1_admin_users_get: {
+        parameters: {
+            query?: {
+                /** @description Email substring filter */
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["AdminUserOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_api_v1_admin_users__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2909,6 +3298,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AdminUserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_api_v1_admin_users__user_id__reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPasswordResetIn"];
             };
         };
         responses: {
@@ -3177,6 +3601,8 @@ export interface operations {
                 q?: string | null;
                 barcode?: string | null;
                 verified?: boolean | null;
+                /** @description Filter by provenance: user, provider, myspeedpuzzling */
+                source?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -3457,6 +3883,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PuzzleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    puzzle_stats_api_v1_catalog_puzzles__puzzle_id__stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                puzzle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PuzzleStatsOut"];
                 };
             };
             /** @description Validation Error */
