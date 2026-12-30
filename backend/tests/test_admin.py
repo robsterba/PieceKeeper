@@ -3,7 +3,10 @@
 The accounts list and the admin flag exist so an instance owner can see who
 signed up and hand out (or take back) admin rights. Two guards keep the
 instance sane: nobody flips their own flag, and the last superuser cannot be
-demoted.
+demoted. v1.1 adds the rest of the toolkit: email search, the per-account
+drill-down (memberships and aggregate counts), deactivation that kills
+sessions with the account, an admin-set password reset, and display-name
+fixes. Emails are never rewritten — the address is the login identity.
 """
 
 import uuid
@@ -125,13 +128,21 @@ async def test_last_superuser_cannot_be_demoted(api, admin):
     assert last.status_code == 403
     assert last.json()["detail"] == "ADMIN_LAST_SUPERUSER"
 
-    # Restore the session owner for the rest of the suite.
+    # Restore the session owner for the rest of the suite, and demote the
+    # helper: a leftover superuser would defeat the last-superuser guard
+    # for every test that runs after this one.
     restore = await api.patch(
         f"/api/v1/admin/users/{admin['user']['id']}",
         headers=bearer(helper["tokens"]),
         json={"is_superuser": True},
     )
     assert restore.status_code == 200
+    demote_helper = await api.patch(
+        f"/api/v1/admin/users/{helper['user']['id']}",
+        headers=bearer(admin["tokens"]),
+        json={"is_superuser": False},
+    )
+    assert demote_helper.status_code == 200
 
 
 async def test_unknown_account_is_404(api, admin):
@@ -147,3 +158,192 @@ async def test_unknown_account_is_404(api, admin):
 async def test_admin_endpoints_require_auth(api):
     listing = await api.get("/api/v1/admin/users")
     assert listing.status_code == 401
+
+
+async def test_account_search_narrows_by_email(api, admin):
+    user = await invited_user(api, admin, "findme", "password123")
+
+    response = await api.get(
+        "/api/v1/admin/users", params={"q": user["email"][:14]}, headers=bearer(admin["tokens"])
+    )
+    assert response.status_code == 200
+    accounts = response.json()
+    assert [account["email"] for account in accounts] == [user["user"]["email"]]
+
+
+async def test_account_detail_shows_memberships_and_counts(api, admin):
+    from tests.conftest import add_item, log_completion
+
+    user = await invited_user(api, admin, "detail", "password123")
+    item = await add_item(api, user["tokens"])
+    await log_completion(api, user["tokens"], item["id"])
+
+    response = await api.get(
+        f"/api/v1/admin/users/{user['user']['id']}", headers=bearer(admin["tokens"])
+    )
+    assert response.status_code == 200
+    detail = response.json()
+    assert detail["email"] == user["user"]["email"]
+
+    # An invited member belongs to their personal workspace (owner) and the
+    # admin's personal workspace (member — the invite target).
+    assert len(detail["memberships"]) == 2
+    assert all(m["is_personal"] for m in detail["memberships"])
+    roles = sorted(m["role"] for m in detail["memberships"])
+    assert roles == ["member", "owner"]
+
+    assert detail["items"] == 1
+    assert detail["completions"] == 1
+
+
+async def test_deactivation_kills_sessions_and_login(api, admin):
+    user = await invited_user(api, admin, "deactivate", "password123")
+
+    deactivated = await api.patch(
+        f"/api/v1/admin/users/{user['user']['id']}",
+        headers=bearer(admin["tokens"]),
+        json={"is_active": False},
+    )
+    assert deactivated.status_code == 200
+    assert deactivated.json()["is_active"] is False
+
+    # Sessions die with the account: the refresh token is revoked, so the
+    # next refresh fails — not just new logins.
+    refresh = await api.post(
+        "/api/v1/auth/refresh", json={"refresh_token": user["tokens"]["refresh_token"]}
+    )
+    assert refresh.status_code == 401
+
+    login = await api.post(
+        "/api/v1/auth/login", json={"email": user["email"], "password": "password123"}
+    )
+    assert login.status_code == 401
+
+    reactivated = await api.patch(
+        f"/api/v1/admin/users/{user['user']['id']}",
+        headers=bearer(admin["tokens"]),
+        json={"is_active": True},
+    )
+    assert reactivated.status_code == 200
+    assert reactivated.json()["is_active"] is True
+
+    back = await api.post(
+        "/api/v1/auth/login", json={"email": user["email"], "password": "password123"}
+    )
+    assert back.status_code == 200
+
+
+async def test_self_deactivation_is_refused(api, admin):
+    helper = await invited_user(api, admin, "selfdeact", "password123")
+    promoted = await api.patch(
+        f"/api/v1/admin/users/{helper['user']['id']}",
+        headers=bearer(admin["tokens"]),
+        json={"is_superuser": True},
+    )
+    assert promoted.status_code == 200
+
+    response = await api.patch(
+        f"/api/v1/admin/users/{admin['user']['id']}",
+        headers=bearer(admin["tokens"]),
+        json={"is_active": False},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "ADMIN_SELF_DEACTIVATION"
+
+    restore = await api.patch(
+        f"/api/v1/admin/users/{helper['user']['id']}",
+        headers=bearer(admin["tokens"]),
+        json={"is_superuser": False},
+    )
+    assert restore.status_code == 200
+
+
+async def test_last_superuser_cannot_be_deactivated(api, admin):
+    helper = await invited_user(api, admin, "lastdeact", "password123")
+    promoted = await api.patch(
+        f"/api/v1/admin/users/{helper['user']['id']}",
+        headers=bearer(admin["tokens"]),
+        json={"is_superuser": True},
+    )
+    assert promoted.status_code == 200
+
+    demoted = await api.patch(
+        f"/api/v1/admin/users/{admin['user']['id']}",
+        headers=bearer(helper["tokens"]),
+        json={"is_superuser": False},
+    )
+    assert demoted.status_code == 200
+
+    # The helper is now the only admin: deactivating themselves (like
+    # demoting themselves) would leave the instance unadministered.
+    response = await api.patch(
+        f"/api/v1/admin/users/{helper['user']['id']}",
+        headers=bearer(helper["tokens"]),
+        json={"is_active": False},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "ADMIN_LAST_SUPERUSER"
+
+    restore = await api.patch(
+        f"/api/v1/admin/users/{admin['user']['id']}",
+        headers=bearer(helper["tokens"]),
+        json={"is_superuser": True},
+    )
+    assert restore.status_code == 200
+
+
+async def test_password_reset_sets_new_password_and_kills_sessions(api, admin):
+    user = await invited_user(api, admin, "reset", "password123")
+
+    reset = await api.post(
+        f"/api/v1/admin/users/{user['user']['id']}/reset-password",
+        headers=bearer(admin["tokens"]),
+        json={"password": "brand-new-password-1"},
+    )
+    assert reset.status_code == 200
+
+    old_login = await api.post(
+        "/api/v1/auth/login", json={"email": user["email"], "password": "password123"}
+    )
+    assert old_login.status_code == 401
+
+    # The old session died with the reset: the pre-reset refresh token no
+    # longer rotates.
+    refresh = await api.post(
+        "/api/v1/auth/refresh", json={"refresh_token": user["tokens"]["refresh_token"]}
+    )
+    assert refresh.status_code == 401
+
+    new_login = await api.post(
+        "/api/v1/auth/login", json={"email": user["email"], "password": "brand-new-password-1"}
+    )
+    assert new_login.status_code == 200
+
+
+async def test_password_reset_enforces_the_registration_rule(api, admin):
+    user = await invited_user(api, admin, "tooshort", "password123")
+
+    response = await api.post(
+        f"/api/v1/admin/users/{user['user']['id']}/reset-password",
+        headers=bearer(admin["tokens"]),
+        json={"password": "short"},
+    )
+    assert response.status_code == 422
+
+
+async def test_display_name_fix(api, admin):
+    user = await invited_user(api, admin, "rename", "password123")
+
+    response = await api.patch(
+        f"/api/v1/admin/users/{user['user']['id']}",
+        headers=bearer(admin["tokens"]),
+        json={"display_name": "Fixed Name"},
+    )
+    assert response.status_code == 200
+    assert response.json()["display_name"] == "Fixed Name"
+
+    # The account still logs in with its original credentials.
+    login = await api.post(
+        "/api/v1/auth/login", json={"email": user["email"], "password": "password123"}
+    )
+    assert login.status_code == 200

@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
@@ -99,3 +100,26 @@ async def revoke_refresh_token(session: AsyncSession, raw: str) -> None:
         token.revoked_at = datetime.now(UTC)
         token.revoked_reason = "logout"
         await session.commit()
+
+
+async def revoke_all_refresh_tokens(session: AsyncSession, user_id: uuid.UUID) -> int:
+    """Kill every live session for one account — admin deactivation or
+    password reset. Returns how many tokens were revoked."""
+    now = datetime.now(UTC)
+    tokens = (
+        (
+            await session.execute(
+                select(RefreshToken).where(
+                    RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for token in tokens:
+        token.revoked_at = now
+        token.revoked_reason = "logout"
+    if tokens:
+        await session.commit()
+    return len(tokens)
