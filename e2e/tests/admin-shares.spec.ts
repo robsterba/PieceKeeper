@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAdmin, inviteUser, loginViaUi, marker } from "./helpers";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAdmin, inviteUser, loginViaUi, marker, openAdminTab } from "./helpers";
 
 // v1.1 acceptance: the admin Shares card lists every public link on the
 // instance — whose workspace it exposes and whether it still resolves — and
@@ -56,7 +56,7 @@ test.describe("v1.1 admin shares", () => {
       password: ADMIN_PASSWORD,
       accessToken: "",
     });
-    await page.getByRole("link", { name: "Admin" }).click();
+    await openAdminTab(page, "Shares");
     const panel = page.getByTestId("shares-panel");
     await expect(panel.getByRole("heading", { name: "Shares" })).toBeVisible();
     const row = panel.locator(".admin-user-row").filter({ hasText: owner.email });

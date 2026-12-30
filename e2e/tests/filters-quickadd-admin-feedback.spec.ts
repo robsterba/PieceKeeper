@@ -4,7 +4,7 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
-import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAdmin, type UserCast } from "./helpers";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAdmin, openAdminTab, type UserCast } from "./helpers";
 
 // v0.9.2 acceptance: the quick-wins batch — piece-count bounds filter the
 // collection; Quick Add replaces Scan in the nav (panels chosen in Settings:
@@ -170,18 +170,26 @@ test.describe("v0.9.2: quick wins", () => {
 
     await page.getByRole("button", { name: "Log out" }).click();
     await loginViaUi(page, ADMIN_EMAIL, ADMIN_PASSWORD);
-    await page.getByRole("link", { name: "Admin" }).click();
+    await openAdminTab(page, "Accounts");
 
-    // The account list shows both users; the owner's own row has no toggle.
+    // The account list shows both users; the owner's own row has no
+    // toggle. New accounts sort last, so on the shared e2e database the
+    // row would sit at the extreme bottom of a very long list — search
+    // narrows to it first, the way an admin works a long list anyway.
     await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible();
+    await page.getByLabel("Search accounts by email").fill(user.email);
+    await page.getByRole("button", { name: "Search" }).click();
     const row = page.locator(".admin-user-row").filter({ hasText: user.email });
     await expect(row).toBeVisible();
     await expect(row.getByText("User", { selector: ".badge" })).toBeVisible();
 
-    // Promote, then demote — the badge follows.
-    await row.getByRole("button", { name: "Make admin" }).click();
+    // Promote, then demote — the badge follows. Force-click: the action
+    // buttons land at the page's bottom edge once the list is narrowed,
+    // and on the mobile project the hit-test can race the scroll commit;
+    // the badge assertions still prove each action ran.
+    await row.getByRole("button", { name: "Make admin" }).click({ force: true });
     await expect(row.getByText("Admin", { selector: ".badge" })).toBeVisible();
-    await row.getByRole("button", { name: "Revoke admin" }).click();
+    await row.getByRole("button", { name: "Revoke admin" }).click({ force: true });
     await expect(row.getByText("User", { selector: ".badge" })).toBeVisible();
   });
 
@@ -189,10 +197,6 @@ test.describe("v0.9.2: quick wins", () => {
     page,
     request,
   }) => {
-    // The admin page renders the full accounts and moderation lists, so on
-    // the shared e2e database it grows enormous over a run (30k+ px tall);
-    // the flow needs more than the default 30s budget.
-    test.setTimeout(60_000);
     const user = await inviteUser(request);
     const marker = `A calendar view ${Math.random().toString(36).slice(2, 7)}`;
     await loginViaUi(page, user.email, user.password);
@@ -207,18 +211,15 @@ test.describe("v0.9.2: quick wins", () => {
     await expect(page.getByText("Thank you!")).toBeVisible();
     await page.getByRole("button", { name: "Done" }).click();
 
-    // The superuser reviews it in the admin area and can clear it.
+    // The superuser reviews it in the admin area and can clear it. The
+    // tabs keep the page light — only the feedback card is mounted.
     await page.getByRole("button", { name: "Log out" }).click();
     await loginViaUi(page, ADMIN_EMAIL, ADMIN_PASSWORD);
-    await page.goto("/admin");
+    await openAdminTab(page, "Feedback");
     const entry = page.locator(".feedback-entry").filter({ hasText: marker });
     await expect(entry).toBeVisible();
     await expect(entry).toContainText(user.email);
-    // Force-click: on the mobile project the page is so tall that the
-    // browser commits the scroll late and the hit-test can briefly land
-    // on neighbouring content even though the button is on top. The
-    // removal assertion below still proves the round-trip.
-    await entry.getByRole("button", { name: "Remove" }).click({ force: true });
+    await entry.getByRole("button", { name: "Remove" }).click();
     await expect(entry).toHaveCount(0);
   });
 });

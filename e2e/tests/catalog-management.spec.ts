@@ -10,6 +10,7 @@ import {
   ensureAdmin,
   inviteUser,
   marker,
+  openAdminTab,
   uniqueBarcode,
 } from "./helpers";
 
@@ -140,8 +141,9 @@ test.describe("v0.2.0 catalog management", () => {
     expect(confirmed.ok()).toBeTruthy();
 
     await loginViaUi(page, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-    // Instance tools live in the admin area (v0.9.2), not Settings.
-    await page.goto("/admin");
+    // Instance tools live in the admin area (v0.9.2), not Settings; catalog
+    // management lives on the Catalog tab (v1.1.1).
+    await openAdminTab(page, "Catalog");
     await expect(page.getByRole("heading", { name: "Moderation" })).toBeVisible();
 
     // Find the entry and fix its piece count in place. The catalog view
@@ -218,11 +220,11 @@ test.describe("v0.2.0 catalog management", () => {
     await addItem(request, user.accessToken, title, uniqueBarcode());
 
     await loginViaUi(page, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-    await page.goto("/admin");
+    await openAdminTab(page, "Catalog");
 
     // Default view: the unverified queue, not every entry. Scoped to the
-    // moderation panel — the overview lists on the admin page can contain
-    // the same puzzle title in their own <li> rows.
+    // moderation panel — the page keeps only one section per tab now, but
+    // the scoping stays as hygiene against future page-wide matches.
     const moderation = page.getByTestId("moderation-panel");
     const row = moderation.locator("li").filter({ hasText: title });
     await expect(row).toBeVisible();

@@ -104,6 +104,18 @@ export function marker(prefix: string): string {
   return `${prefix} ${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** Open the admin area on one of its tabs (v1.1.1): the sections live on
+ * tabs — Overview, Catalog, Accounts, Shares, Integrations, Feedback —
+ * and clicking exercises the switch the way an admin does. */
+export async function openAdminTab(page: Page, name: string): Promise<void> {
+  await page.goto("/admin");
+  await page.getByRole("tab", { name }).click();
+  await expect(page.getByRole("tab", { name })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+}
+
 /** A fresh EAN-style barcode no catalog entry has. */
 export function uniqueBarcode(): string {
   return `4${Date.now()}${Math.random().toString(10).slice(2, 6)}`;

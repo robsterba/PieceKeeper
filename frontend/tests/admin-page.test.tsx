@@ -147,11 +147,11 @@ vi.mock("../src/auth/AuthContext", async (importOriginal) => {
   };
 });
 
-function renderAdmin() {
+function renderAdmin(initialEntry = "/admin") {
   return render(
     <ThemeProvider>
       <AuthProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[initialEntry]}>
           <AdminPage />
         </MemoryRouter>
       </AuthProvider>
@@ -183,9 +183,75 @@ beforeEach(() => {
   ]);
 });
 
+describe("AdminPage: tabs", () => {
+  it("opens on the overview tab by default", async () => {
+    renderAdmin();
+
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByText("Most completed")).toBeVisible();
+    // Only the active tab's panel mounts.
+    expect(screen.queryByRole("heading", { name: "Accounts" })).toBeNull();
+  });
+
+  it("switches panels on tab click", async () => {
+    const user = userEvent.setup();
+    renderAdmin();
+
+    await user.click(screen.getByRole("tab", { name: "Accounts" }));
+
+    expect(await screen.findByText(/sam@example\.com/)).toBeVisible();
+    expect(screen.queryByText("Most completed")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Accounts" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("deep-links through ?tab= for refresh and bookmarks", async () => {
+    renderAdmin("/admin?tab=shares");
+
+    expect(await screen.findByText("No share links yet.")).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Shares" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("falls back to overview for an unknown tab id", () => {
+    renderAdmin("/admin?tab=nonsense");
+
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("moves between tabs with the arrow keys", async () => {
+    const user = userEvent.setup();
+    renderAdmin();
+
+    const tabs = screen.getAllByRole("tab");
+    tabs[0].focus();
+    await user.keyboard("{ArrowRight}");
+
+    expect(screen.getByRole("tab", { name: "Catalog" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: "Feedback" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+});
+
 describe("AdminPage: accounts", () => {
   it("lists every account with its admin badge", async () => {
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     expect(await screen.findByText(/sam@example\.com/)).toBeVisible();
     expect(screen.getByText("Admin", { selector: ".badge" })).toBeVisible();
@@ -195,7 +261,7 @@ describe("AdminPage: accounts", () => {
   it("promotes and demotes with one tap", async () => {
     vi.mocked(setAdminFlag).mockResolvedValue(account({ is_superuser: true }));
     const user = userEvent.setup();
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     await user.click(await screen.findByRole("button", { name: "Make admin" }));
 
@@ -206,7 +272,7 @@ describe("AdminPage: accounts", () => {
   });
 
   it("shows no toggle on the signed-in admin's own row", async () => {
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     await screen.findByText(/admin@example\.com/);
     // The admin row carries no button; only Sam's row does.
@@ -223,7 +289,7 @@ describe("AdminPage: accounts", () => {
       new ApiError(403, "ADMIN_LAST_SUPERUSER"),
     );
     const user = userEvent.setup();
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     await user.click(await screen.findByRole("button", { name: "Make admin" }));
 
@@ -236,7 +302,7 @@ describe("AdminPage: accounts", () => {
 describe("AdminPage: accounts v1.1", () => {
   it("narrows the list by email substring on submit", async () => {
     const user = userEvent.setup();
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     await screen.findByText(/sam@example\.com/);
     await user.type(screen.getByLabelText("Search accounts by email"), "admin");
@@ -251,7 +317,7 @@ describe("AdminPage: accounts v1.1", () => {
     vi.mocked(listAdminUsers).mockResolvedValue([account()]);
     vi.mocked(getAdminUser).mockResolvedValue(detailFixture());
     const user = userEvent.setup();
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     await user.click(await screen.findByRole("button", { name: "Details" }));
 
@@ -268,7 +334,7 @@ describe("AdminPage: accounts v1.1", () => {
       account({ is_active: body.is_active ?? true }),
     );
     const user = userEvent.setup();
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     await user.click(await screen.findByRole("button", { name: "Deactivate" }));
 
@@ -295,7 +361,7 @@ describe("AdminPage: accounts v1.1", () => {
     vi.mocked(listAdminUsers).mockResolvedValue([account()]);
     vi.mocked(resetAccountPassword).mockResolvedValue(account());
     const user = userEvent.setup();
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     await user.click(await screen.findByRole("button", { name: "Reset password" }));
 
@@ -315,7 +381,7 @@ describe("AdminPage: accounts v1.1", () => {
       new ApiError(403, "ADMIN_SELF_DEACTIVATION"),
     );
     const user = userEvent.setup();
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     await user.click(await screen.findByRole("button", { name: "Deactivate" }));
 
@@ -329,7 +395,7 @@ describe("AdminPage: accounts v1.1", () => {
     vi.mocked(getAdminUser).mockResolvedValue(detailFixture());
     vi.mocked(updateAccount).mockResolvedValue(account({ display_name: "Samantha" }));
     const user = userEvent.setup();
-    renderAdmin();
+    renderAdmin("/admin?tab=accounts");
 
     await user.click(await screen.findByRole("button", { name: "Details" }));
     await user.click(await screen.findByRole("button", { name: "Fix display name" }));

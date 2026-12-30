@@ -142,7 +142,7 @@ test.describe("v1.1: community catalog browse", () => {
     await expect(usage.getByText(/1 item/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Edit in admin" })).toHaveAttribute(
       "href",
-      "/admin",
+      "/admin?tab=catalog",
     );
 
     // One tap: the badge flips without leaving the page.

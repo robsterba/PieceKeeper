@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAdmin } from "./helpers";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAdmin, openAdminTab } from "./helpers";
 
 // v0.12.0 acceptance: the admin Integrations card reads the deployment's
 // real wiring — provider chain, sidecar corpus, worker heartbeat, cached
@@ -23,7 +23,7 @@ test.describe("v0.12.0 admin integrations", () => {
     await ensureAdmin(request);
     await loginViaUi(page);
 
-    await page.getByRole("link", { name: "Admin" }).click();
+    await openAdminTab(page, "Integrations");
     await expect(page.getByRole("heading", { name: "Integrations" })).toBeVisible();
 
     // The provider chain as this stack runs it: "http" (the sidecar).

@@ -141,7 +141,7 @@ export function CatalogDetailPage() {
             </button>
           ) : null}
           {isSuperuser ? (
-            <Link to="/admin" className="btn btn-secondary">
+            <Link to="/admin?tab=catalog" className="btn btn-secondary">
               Edit in admin
             </Link>
           ) : null}

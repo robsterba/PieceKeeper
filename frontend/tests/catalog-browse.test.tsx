@@ -349,7 +349,7 @@ describe("CatalogDetailPage", () => {
     expect(within(usage).getByText("1 item")).toBeVisible();
     expect(screen.getByRole("link", { name: "Edit in admin" })).toHaveAttribute(
       "href",
-      "/admin",
+      "/admin?tab=catalog",
     );
     // Unverified entry: the one-tap verify is here too.
     expect(screen.getByRole("button", { name: "Verify" })).toBeVisible();
