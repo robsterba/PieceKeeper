@@ -212,6 +212,9 @@ main {
   background: var(--bg-surface-alt);
   border-radius: 8px;
 }
+/* Admin area (v1.1): deactivated accounts and revoked share links read
+ * as past — present in the list, clearly out of play. */
+.admin-row-muted { opacity: 0.55; }
 
 /* Feedback entries (superuser review in Settings) */
 .feedback-entry {

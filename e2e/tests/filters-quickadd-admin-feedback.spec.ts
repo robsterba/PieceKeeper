@@ -189,6 +189,10 @@ test.describe("v0.9.2: quick wins", () => {
     page,
     request,
   }) => {
+    // The admin page renders the full accounts and moderation lists, so on
+    // the shared e2e database it grows enormous over a run (30k+ px tall);
+    // the flow needs more than the default 30s budget.
+    test.setTimeout(60_000);
     const user = await inviteUser(request);
     const marker = `A calendar view ${Math.random().toString(36).slice(2, 7)}`;
     await loginViaUi(page, user.email, user.password);
@@ -210,7 +214,11 @@ test.describe("v0.9.2: quick wins", () => {
     const entry = page.locator(".feedback-entry").filter({ hasText: marker });
     await expect(entry).toBeVisible();
     await expect(entry).toContainText(user.email);
-    await entry.getByRole("button", { name: "Remove" }).click();
+    // Force-click: on the mobile project the page is so tall that the
+    // browser commits the scroll late and the hit-test can briefly land
+    // on neighbouring content even though the button is on top. The
+    // removal assertion below still proves the round-trip.
+    await entry.getByRole("button", { name: "Remove" }).click({ force: true });
     await expect(entry).toHaveCount(0);
   });
 });

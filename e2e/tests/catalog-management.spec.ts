@@ -149,7 +149,12 @@ test.describe("v0.2.0 catalog management", () => {
     // to reach this already-confirmed entry.
     await page.getByTestId("filter-all").click();
     await page.getByLabel("Search catalog entries").fill(title);
-    const row = page.locator("li").filter({ hasText: title });
+    // Scoped to the moderation panel: the admin page also renders the
+    // overview's top lists, whose entries would match a page-wide query.
+    const row = page
+      .getByTestId("moderation-panel")
+      .locator("li")
+      .filter({ hasText: title });
     await expect(row).toBeVisible();
     await expect(row.getByText("Verified")).toBeVisible();
 
@@ -215,8 +220,11 @@ test.describe("v0.2.0 catalog management", () => {
     await loginViaUi(page, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
     await page.goto("/admin");
 
-    // Default view: the unverified queue, not every entry.
-    const row = page.locator("li").filter({ hasText: title });
+    // Default view: the unverified queue, not every entry. Scoped to the
+    // moderation panel — the overview lists on the admin page can contain
+    // the same puzzle title in their own <li> rows.
+    const moderation = page.getByTestId("moderation-panel");
+    const row = moderation.locator("li").filter({ hasText: title });
     await expect(row).toBeVisible();
     await expect(row.getByText("Unverified")).toBeVisible();
 
@@ -227,7 +235,7 @@ test.describe("v0.2.0 catalog management", () => {
     // In All it shows as verified, and expanding it lists the collections
     // that hold the puzzle — the blast radius of a trusted edit.
     await page.getByTestId("filter-all").click();
-    const allRow = page.locator("li").filter({ hasText: title });
+    const allRow = moderation.locator("li").filter({ hasText: title });
     await expect(allRow.getByText("Verified")).toBeVisible();
     await allRow.getByRole("button", { name: "Edit" }).click();
     await expect(allRow.getByText(/1 item/)).toBeVisible();
