@@ -1,6 +1,6 @@
 [project]
 name = "piecekeeper-lookup"
-version = "1.1.0"
+version = "1.2.0"
 description = "PieceKeeper lookup sidecar: offline barcode corpus + upstream fan-out, cached"
 requires-python = ">=3.12"
 dependencies = [

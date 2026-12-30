@@ -4,6 +4,30 @@ Notable, user-facing changes per release. The `VERSION` file and the git
 tags are the source of truth; CI publishes each main-branch build to
 `ghcr.io` tagged `v<version>`.
 
+## 1.2.0 — the admin area on tabs, and a paged accounts list
+
+Admin is desktop-first tooling, so the six stacked cards became a tab bar
+and the accounts list pages. One superuser-only endpoint changed response
+shape (noted below); the member-facing API is untouched.
+
+- Admin tabs: Overview, Catalog, Accounts, Shares, Integrations, Feedback.
+  The active tab rides in the URL (?tab=accounts) so refresh, back, and
+  bookmarks land where the admin left off; arrow and Home/End keys move
+  between tabs; on phone widths the bar scrolls sideways instead of
+  wrapping. Only the active tab's panel mounts — the page that grew past
+  30,000 px on a real database now renders one working view at a time
+- Accounts pagination: GET /api/v1/admin/users now returns one page plus
+  the total under the current filter ({items, total}, with limit and
+  offset, default 50) — the same envelope as the catalog lists. Admin API
+  consumers must read the new shape. The accounts panel pages 50 at a time
+  with Prev/Next, hides the pager while everything fits one page, and
+  restarts at page one on every new search
+- The catalog detail page's "Edit in admin" link targets the Catalog tab,
+  where the editing actually lives
+- The admin endpoints are now explicitly scoped as tooling for the
+  bundled frontend: they may evolve in minor releases, while the
+  member-facing API keeps the 1.0 freeze
+
 ## 1.1.0 — the community catalog, and an admin suite to match
 
 The puzzle table was always a global shared catalog; now it is visible as

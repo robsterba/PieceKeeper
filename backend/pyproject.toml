@@ -1,6 +1,6 @@
 [project]
 name = "piecekeeper-backend"
-version = "1.1.0"
+version = "1.2.0"
 description = "PieceKeeper backend - jigsaw puzzle collection app"
 requires-python = ">=3.12,<3.14"
 dependencies = [

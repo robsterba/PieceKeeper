@@ -5,11 +5,13 @@ the collection, log completions (timed or not), time solves with a
 server-authoritative clock, dig into speed and competition stats, and share a
 community puzzle catalog.
 
-**Current release: v1.1.0** — the community catalog is browsable as itself
-(one page for the shared entries, with per-entry app-wide stats), and the
-admin area grew an instance overview, full account management, and a kill
-switch for every public share link. The API contract is frozen: breaking
-API changes now require a major version bump. The release history lives in
+**Current release: v1.2.0** — the admin area is a tabbed, desktop-first
+workspace (overview, catalog, accounts, shares, integrations, feedback —
+one view at a time, deep-linkable), and the accounts list pages through a
+large membership. The member-facing API contract is frozen: breaking
+changes to it require a major version bump (the superuser-only admin
+endpoints are tooling for the bundled frontend and may evolve in minor
+releases). The release history lives in
 [CHANGELOG.md](CHANGELOG.md).
 
 - Changelog: [CHANGELOG.md](./CHANGELOG.md)
