@@ -16,9 +16,6 @@ in [CHANGELOG.md](CHANGELOG.md)).
   one-tap superuser verify, but trusted edits still happen only in the
   moderation panel; an inline edit on the entry page would finish the
   "one catalog experience" idea.
-- **Accounts list paging:** the admin accounts panel lists every account
-  with its actions; on instances with hundreds of members the admin page
-  grows enormous — page or virtualize when one gets that big.
 - **Account deletion tooling:** out of scope for 1.x — a member's items
   and completions live in shared workspaces, so deactivate + retention is
   the honest answer. Revisit only if a public instance ever needs

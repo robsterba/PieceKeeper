@@ -9,8 +9,14 @@ import {
   updateAccount,
   type AdminUser,
   type AdminUserDetail,
+  type AdminUsersPage,
 } from "../api/admin";
 import { useAuth } from "../auth/AuthContext";
+
+/** One page of accounts at a time — the same rhythm as the moderation
+ * list, so a large membership pages instead of rendering hundreds of
+ * action-bearing rows at once. */
+const PAGE_SIZE = 50;
 
 const ERROR_HINTS: Record<string, string> = {
   ADMIN_SELF_MODIFICATION: "You cannot change your own admin flag.",
@@ -40,9 +46,13 @@ type Detail = AdminUserDetail | typeof DETAIL_ERROR;
  * too); deactivated accounts read as muted and marked. */
 export function AccountsPanel() {
   const { user } = useAuth();
-  const [accounts, setAccounts] = useState<AdminUser[] | null>(null);
+  const [accounts, setAccounts] = useState<AdminUsersPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState<string | undefined>(
+    undefined,
+  );
+  const [page, setPage] = useState(0);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, Detail>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -55,26 +65,45 @@ export function AccountsPanel() {
   const [resetDone, setResetDone] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
 
-  async function load(q?: string) {
-    try {
-      const list = await listAdminUsers(q);
-      setAccounts(list);
-      setError(null);
-    } catch {
-      setError("Could not load the accounts");
-      setAccounts([]);
-    }
-  }
-
+  // Mount, search, and paging all route through the applied query and the
+  // page: either one changing refetches, and a new search restarts at the
+  // first page.
   useEffect(() => {
-    void load();
-  }, []);
+    let cancelled = false;
+    void listAdminUsers(appliedQuery, {
+      limit: PAGE_SIZE,
+      offset: page * PAGE_SIZE,
+    })
+      .then((results) => {
+        if (!cancelled) {
+          setAccounts(results);
+          setError(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("Could not load the accounts");
+          setAccounts({ items: [], total: 0 });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedQuery, page]);
 
-  /** Fold a PATCH response back into the list (and the cached drill-down). */
+  /** Fold a PATCH response back into the current page (and the cached
+   * drill-down). */
   function applyUpdated(updated: AdminUser) {
     setAccounts(
       (current) =>
-        current?.map((row) => (row.id === updated.id ? updated : row)) ?? null,
+        current
+          ? {
+              ...current,
+              items: current.items.map((row) =>
+                row.id === updated.id ? updated : row,
+              ),
+            }
+          : null,
     );
     setDetails((current) => {
       const cached = current[updated.id];
@@ -86,7 +115,8 @@ export function AccountsPanel() {
   function onSearch(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    void load(query.trim() || undefined);
+    setPage(0);
+    setAppliedQuery(query.trim() || undefined);
   }
 
   async function onToggle(account: AdminUser) {
@@ -208,10 +238,10 @@ export function AccountsPanel() {
       ) : null}
 
       {accounts === null ? <p className="empty-state">Loading…</p> : null}
-      {accounts?.length === 0 ? (
+      {accounts?.items.length === 0 ? (
         <p className="muted">No accounts match.</p>
       ) : null}
-      {accounts?.map((account) => {
+      {accounts?.items.map((account) => {
         const self = account.id === user?.id;
         const inactive = !account.is_active;
         const expanded = expandedId === account.id;
@@ -366,6 +396,32 @@ export function AccountsPanel() {
           </div>
         );
       })}
+
+      {accounts && accounts.total > PAGE_SIZE ? (
+        <div className="pagination-row">
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            disabled={page === 0}
+            onClick={() => setPage((current) => Math.max(0, current - 1))}
+          >
+            ‹ Prev
+          </button>
+          <span className="muted">
+            {(page * PAGE_SIZE + 1).toLocaleString()}–
+            {Math.min((page + 1) * PAGE_SIZE, accounts.total).toLocaleString()}{" "}
+            of {accounts.total.toLocaleString()}
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            disabled={(page + 1) * PAGE_SIZE >= accounts.total}
+            onClick={() => setPage((current) => current + 1)}
+          >
+            Next ›
+          </button>
+        </div>
+      ) : null}
 
       {resetFor ? (
         <div className="dialog-overlay" onClick={closeReset} role="presentation">

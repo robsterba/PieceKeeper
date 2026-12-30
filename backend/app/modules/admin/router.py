@@ -11,6 +11,7 @@ from app.modules.admin.schemas import (
     AdminShareOut,
     AdminUserDetail,
     AdminUserOut,
+    AdminUserPage,
     AdminUserUpdate,
     IntegrationsProbe,
     IntegrationsProbeIn,
@@ -39,15 +40,17 @@ async def get_overview(
 
 @router.get(
     "/admin/users",
-    response_model=list[AdminUserOut],
-    summary="List accounts, optionally narrowed by email substring (superuser)",
+    response_model=AdminUserPage,
+    summary="List accounts one page at a time, optionally narrowed by email substring (superuser)",
 )
 async def list_users(
     q: str | None = Query(None, description="Email substring filter"),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     user: User = Depends(current_superuser),
     session: AsyncSession = Depends(get_session),
-) -> list[AdminUserOut]:
-    return await service.list_users(session, q)
+) -> AdminUserPage:
+    return await service.list_users(session, q, limit=limit, offset=offset)
 
 
 @router.get(

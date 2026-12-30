@@ -301,6 +301,28 @@
         "title": "AdminUserOut",
         "type": "object"
       },
+      "AdminUserPage": {
+        "description": "The accounts list envelope: one page plus the total under the\ncurrent filter, so the admin pages through a large membership instead\nof fetching every account at once.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUserOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AdminUserPage",
+        "type": "object"
+      },
       "AdminUserUpdate": {
         "description": "v1.1 accounts: every field optional \u2014 only what is sent changes.\nThe superuser flag keeps its guards (self-modification, last superuser);\ndeactivation shares them: nobody deactivates themselves or the last\nadmin, and a deactivated account's sessions die with it.",
         "properties": {
@@ -4558,6 +4580,29 @@
               "description": "Email substring filter",
               "title": "Q"
             }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -4565,11 +4610,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AdminUserOut"
-                  },
-                  "title": "Response List Users Api V1 Admin Users Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/AdminUserPage"
                 }
               }
             },
@@ -4591,7 +4632,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "List accounts, optionally narrowed by email substring (superuser)",
+        "summary": "List accounts one page at a time, optionally narrowed by email substring (superuser)",
         "tags": [
           "admin"
         ]

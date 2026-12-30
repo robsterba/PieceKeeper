@@ -11,6 +11,7 @@ from app.modules.admin.schemas import (
     AdminUserDetail,
     AdminUserMembership,
     AdminUserOut,
+    AdminUserPage,
     AdminUserUpdate,
     OverviewTopPuzzle,
 )
@@ -22,16 +23,23 @@ from app.modules.sharing.models import ShareLink
 from app.modules.workspace.models import Membership, Workspace
 
 
-async def list_users(session: AsyncSession, q: str | None = None) -> list[AdminUserOut]:
-    """Every account, oldest first — the instance owner anchored at the top.
-    v1.1: an optional email substring narrows the list."""
+async def list_users(
+    session: AsyncSession, q: str | None = None, *, limit: int = 50, offset: int = 0
+) -> AdminUserPage:
+    """Accounts one page at a time, oldest first — the instance owner
+    anchored at the top of the first page. An optional email substring
+    narrows both the page and the total."""
     stmt = select(User).order_by(User.created_at.asc())
+    count_stmt = select(func.count()).select_from(User)
     if q:
         # fastapi-users types email as a plain str on the model (same story
         # as is_superuser), so mypy needs the targeted ignore.
-        stmt = stmt.where(User.email.ilike(f"%{q.strip()}%"))  # type: ignore[attr-defined]
-    users = (await session.execute(stmt)).scalars().all()
-    return [_out(user) for user in users]
+        narrowed = f"%{q.strip()}%"
+        stmt = stmt.where(User.email.ilike(narrowed))  # type: ignore[attr-defined]
+        count_stmt = count_stmt.where(User.email.ilike(narrowed))  # type: ignore[attr-defined]
+    total = (await session.execute(count_stmt)).scalar_one()
+    users = (await session.execute(stmt.limit(limit).offset(offset))).scalars().all()
+    return AdminUserPage(items=[_out(user) for user in users], total=total)
 
 
 async def user_detail(session: AsyncSession, user_id: uuid.UUID) -> AdminUserDetail:

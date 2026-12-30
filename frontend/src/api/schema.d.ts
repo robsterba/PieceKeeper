@@ -113,7 +113,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List accounts, optionally narrowed by email substring (superuser) */
+        /** List accounts one page at a time, optionally narrowed by email substring (superuser) */
         get: operations["list_users_api_v1_admin_users_get"];
         put?: never;
         post?: never;
@@ -1428,6 +1428,18 @@ export interface components {
             is_active: boolean;
             /** Is Superuser */
             is_superuser: boolean;
+        };
+        /**
+         * AdminUserPage
+         * @description The accounts list envelope: one page plus the total under the
+         *     current filter, so the admin pages through a large membership instead
+         *     of fetching every account at once.
+         */
+        AdminUserPage: {
+            /** Items */
+            items: components["schemas"]["AdminUserOut"][];
+            /** Total */
+            total: number;
         };
         /**
          * AdminUserUpdate
@@ -3228,6 +3240,8 @@ export interface operations {
             query?: {
                 /** @description Email substring filter */
                 q?: string | null;
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -3241,7 +3255,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminUserOut"][];
+                    "application/json": components["schemas"]["AdminUserPage"];
                 };
             };
             /** @description Validation Error */

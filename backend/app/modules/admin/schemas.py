@@ -16,6 +16,15 @@ class AdminUserOut(BaseModel):
     created_at: datetime
 
 
+class AdminUserPage(BaseModel):
+    """The accounts list envelope: one page plus the total under the
+    current filter, so the admin pages through a large membership instead
+    of fetching every account at once."""
+
+    items: list[AdminUserOut]
+    total: int
+
+
 class AdminUserUpdate(BaseModel):
     """v1.1 accounts: every field optional — only what is sent changes.
     The superuser flag keeps its guards (self-modification, last superuser);

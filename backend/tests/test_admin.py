@@ -32,7 +32,8 @@ async def test_superuser_lists_accounts(api, admin):
 
     response = await api.get("/api/v1/admin/users", headers=bearer(admin["tokens"]))
     assert response.status_code == 200
-    accounts = response.json()
+    body = response.json()
+    accounts = body["items"]
     by_email = {account["email"]: account for account in accounts}
 
     admin_row = by_email[ADMIN_EMAIL]
@@ -43,8 +44,56 @@ async def test_superuser_lists_accounts(api, admin):
     assert user_row["is_superuser"] is False
     assert user_row["is_active"] is True
     assert "created_at" in user_row
-    # Oldest first: the bootstrap owner anchors the list.
+    # Oldest first: the bootstrap owner anchors the list, and the total
+    # covers at least everyone this test knows about.
     assert accounts[0]["email"] == ADMIN_EMAIL
+    assert body["total"] >= len(accounts)
+
+
+async def test_account_list_pages_without_losing_anybody(api, admin):
+    # Three invitees plus the owner: a page of two walks the whole list.
+    first = await invited_user(api, admin, "pageone", "password123")
+    second = await invited_user(api, admin, "pagetwo", "password123")
+    third = await invited_user(api, admin, "pagethree", "password123")
+
+    page_one = await api.get(
+        "/api/v1/admin/users", params={"limit": 2}, headers=bearer(admin["tokens"])
+    )
+    assert page_one.status_code == 200
+    body = page_one.json()
+    assert len(body["items"]) == 2
+    assert body["total"] >= 4  # owner + three invitees, shared db adds more
+
+    page_two = await api.get(
+        "/api/v1/admin/users",
+        params={"limit": 2, "offset": 2},
+        headers=bearer(admin["tokens"]),
+    )
+    assert page_two.status_code == 200
+    emails = {row["email"] for row in body["items"]}
+    more = {row["email"] for row in page_two.json()["items"]}
+    assert not (emails & more), "adjacent pages must not overlap"
+
+    # Walking every page of the narrowed list sees all three invitees.
+    seen: set[str] = set()
+    offset = 0
+    while True:
+        response = await api.get(
+            "/api/v1/admin/users",
+            params={"q": "page", "limit": 2, "offset": offset},
+            headers=bearer(admin["tokens"]),
+        )
+        assert response.status_code == 200
+        items = response.json()["items"]
+        seen.update(row["email"] for row in items)
+        offset += len(items)
+        if len(items) < 2:
+            break
+    assert {
+        first["user"]["email"],
+        second["user"]["email"],
+        third["user"]["email"],
+    } <= seen
 
 
 async def test_superuser_promotes_and_demotes(api, admin):
@@ -167,8 +216,9 @@ async def test_account_search_narrows_by_email(api, admin):
         "/api/v1/admin/users", params={"q": user["email"][:14]}, headers=bearer(admin["tokens"])
     )
     assert response.status_code == 200
-    accounts = response.json()
-    assert [account["email"] for account in accounts] == [user["user"]["email"]]
+    body = response.json()
+    assert [account["email"] for account in body["items"]] == [user["user"]["email"]]
+    assert body["total"] == 1
 
 
 async def test_account_detail_shows_memberships_and_counts(api, admin):

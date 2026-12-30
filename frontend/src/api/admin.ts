@@ -2,6 +2,7 @@ import type { components } from "./schema";
 import { apiJson, jsonInit } from "./client";
 
 export type AdminUser = components["schemas"]["AdminUserOut"];
+export type AdminUsersPage = components["schemas"]["AdminUserPage"];
 export type AdminUserDetail = components["schemas"]["AdminUserDetail"];
 export type AdminUserUpdate = components["schemas"]["AdminUserUpdate"];
 export type AdminOverview = components["schemas"]["AdminOverviewOut"];
@@ -17,11 +18,17 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   return apiJson<AdminOverview>("/api/v1/admin/overview");
 }
 
-/** Accounts list for the admin area (superuser only). q narrows by email
- * substring; omitted it lists everyone. */
-export async function listAdminUsers(q?: string): Promise<AdminUser[]> {
-  const params = q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
-  return apiJson<AdminUser[]>(`/api/v1/admin/users${params}`);
+/** Accounts page for the admin area (superuser only): one page plus the
+ * total under the current filter — a large membership pages instead of
+ * arriving all at once. q narrows by email substring. */
+export async function listAdminUsers(
+  q?: string,
+  options?: { limit?: number; offset?: number },
+): Promise<AdminUsersPage> {
+  const params = new URLSearchParams({ limit: String(options?.limit ?? 50) });
+  if (q && q.trim()) params.set("q", q.trim());
+  if (options?.offset) params.set("offset", String(options.offset));
+  return apiJson<AdminUsersPage>(`/api/v1/admin/users?${params}`);
 }
 
 /** One account's drill-down: memberships with roles plus aggregate

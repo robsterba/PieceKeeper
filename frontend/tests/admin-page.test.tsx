@@ -177,10 +177,13 @@ beforeEach(() => {
   });
   vi.mocked(getAdminOverview).mockResolvedValue(overviewFixture());
   vi.mocked(listAdminShares).mockResolvedValue([]);
-  vi.mocked(listAdminUsers).mockResolvedValue([
-    account({ id: ADMIN_ID, email: "admin@example.com", display_name: "Admin", is_superuser: true }),
-    account(),
-  ]);
+  vi.mocked(listAdminUsers).mockResolvedValue({
+    items: [
+      account({ id: ADMIN_ID, email: "admin@example.com", display_name: "Admin", is_superuser: true }),
+      account(),
+    ],
+    total: 2,
+  });
 });
 
 describe("AdminPage: tabs", () => {
@@ -308,13 +311,50 @@ describe("AdminPage: accounts v1.1", () => {
     await user.type(screen.getByLabelText("Search accounts by email"), "admin");
     await user.click(screen.getByRole("button", { name: "Search" }));
 
+    // A new search restarts from the first page.
     await waitFor(() =>
-      expect(listAdminUsers).toHaveBeenLastCalledWith("admin"),
+      expect(listAdminUsers).toHaveBeenLastCalledWith("admin", {
+        limit: 50,
+        offset: 0,
+      }),
     );
   });
 
+  it("pages through a large membership without losing anyone", async () => {
+    vi.mocked(listAdminUsers).mockResolvedValue({
+      items: [account()],
+      total: 120,
+    });
+    const user = userEvent.setup();
+    renderAdmin("/admin?tab=accounts");
+
+    await screen.findByText(/sam@example\.com/);
+    const pager = screen.getByText(/1–50 of 120/);
+    expect(pager).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next ›" }));
+
+    await waitFor(() =>
+      expect(listAdminUsers).toHaveBeenLastCalledWith(undefined, {
+        limit: 50,
+        offset: 50,
+      }),
+    );
+    await expect(
+      screen.getByRole("button", { name: "‹ Prev" }),
+    ).toBeEnabled();
+  });
+
+  it("hides the pager when the membership fits one page", async () => {
+    renderAdmin("/admin?tab=accounts");
+
+    // The beforeEach fixture totals two accounts — no pager, no buttons.
+    await screen.findByText(/sam@example\.com/);
+    expect(screen.queryByRole("button", { name: "Next ›" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "‹ Prev" })).toBeNull();
+  });
+
   it("expands a row into memberships and activity counts", async () => {
-    vi.mocked(listAdminUsers).mockResolvedValue([account()]);
+    vi.mocked(listAdminUsers).mockResolvedValue({ items: [account()], total: 1 });
     vi.mocked(getAdminUser).mockResolvedValue(detailFixture());
     const user = userEvent.setup();
     renderAdmin("/admin?tab=accounts");
@@ -329,7 +369,7 @@ describe("AdminPage: accounts v1.1", () => {
   });
 
   it("deactivates an account, mutes the row, and reactivates it", async () => {
-    vi.mocked(listAdminUsers).mockResolvedValue([account()]);
+    vi.mocked(listAdminUsers).mockResolvedValue({ items: [account()], total: 1 });
     vi.mocked(updateAccount).mockImplementation(async (_id, body) =>
       account({ is_active: body.is_active ?? true }),
     );
@@ -358,7 +398,7 @@ describe("AdminPage: accounts v1.1", () => {
   });
 
   it("resets a password from the dialog and says the sessions are revoked", async () => {
-    vi.mocked(listAdminUsers).mockResolvedValue([account()]);
+    vi.mocked(listAdminUsers).mockResolvedValue({ items: [account()], total: 1 });
     vi.mocked(resetAccountPassword).mockResolvedValue(account());
     const user = userEvent.setup();
     renderAdmin("/admin?tab=accounts");
@@ -376,7 +416,7 @@ describe("AdminPage: accounts v1.1", () => {
   });
 
   it("translates the self-deactivation guard", async () => {
-    vi.mocked(listAdminUsers).mockResolvedValue([account()]);
+    vi.mocked(listAdminUsers).mockResolvedValue({ items: [account()], total: 1 });
     vi.mocked(updateAccount).mockRejectedValue(
       new ApiError(403, "ADMIN_SELF_DEACTIVATION"),
     );
@@ -391,7 +431,7 @@ describe("AdminPage: accounts v1.1", () => {
   });
 
   it("fixes a display name inline", async () => {
-    vi.mocked(listAdminUsers).mockResolvedValue([account()]);
+    vi.mocked(listAdminUsers).mockResolvedValue({ items: [account()], total: 1 });
     vi.mocked(getAdminUser).mockResolvedValue(detailFixture());
     vi.mocked(updateAccount).mockResolvedValue(account({ display_name: "Samantha" }));
     const user = userEvent.setup();
